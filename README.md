@@ -465,8 +465,10 @@ cd caparazon-shell
 
 **Qué hace el instalador**:
 
-1. Comprueba `quickshell` y `python3-dateutil`; si faltan, indica el `apt`
-   exacto.
+1. Antes de tocar nada comprueba `quickshell` ≥ 0.3, `python3-dateutil` y, en
+   Plasma, `matugen` ≥ 4 y el resto de dependencias del tema. Si falta algo,
+   dice cómo conseguirlo y termina sin cambios. Después guarda los originales
+   de lo que va a modificar.
 2. Copia la shell a `~/.config/quickshell/caparazon` (reutiliza la copia
    existente si el arranque ya apunta a ella).
 3. Instala el servicio de usuario `caparazon-shell.service`, que arranca con
@@ -478,11 +480,12 @@ cd caparazon-shell
 5. Registra el atajo global **Meta** en `kglobalshortcutsrc` (mueve el
    lanzador de Plasma a `Alt+F1`). En niri los atajos van en el bloque `binds`.
 6. Clona el motor [`accent-theme`](https://github.com/ezku100/accent-theme),
-   registra las plantillas de los cinco estilos, genera las paletas y valida
-   que no falte ningún token. En niri se salta y la shell usa su paleta de
-   reserva.
+   en un commit revisado, registra las plantillas de los cinco estilos, genera
+   las paletas y valida que no falte ningún token. El motor solo cambia los
+   colores de Caparazón, salvo que uses `--tema-apps`. En niri se salta y la
+   shell usa su paleta de reserva.
 7. Pregunta antes de copiar el dotfile de niri (solo si
-   `~/.config/niri/config.kdl` no existe). En Plasma responde `n`.
+   `~/.config/niri/config.kdl` no existe). En Plasma sin niri ni lo ofrece.
 8. Instala el actualizador automático (`~/.config/caparazon/update.conf`).
 
 Opciones:
@@ -491,12 +494,17 @@ Opciones:
 ./install.sh                # instala (pregunta antes de copiar el dotfile de niri)
 ./install.sh -y             # instala sin preguntar (acepta el dotfile de niri)
 CAPARAZON_ASSUME_YES=1 ./install.sh   # equivalente, no interactivo
-./install.sh desinstalar    # quita todo lo que instaló
+./install.sh --simular      # lista lo que cambiaría, sin escribir nada
+./install.sh --tema-apps    # tematiza también GTK, Konsole, Kate, Brave, OBS…
+./install.sh --solo-caparazon         # vuelve al valor por defecto
+./install.sh desinstalar    # quita lo que instaló y devuelve lo que había
+./install.sh desinstalar --purgar     # borra además tus ajustes de la shell
 ./install.sh help           # ayuda
 ```
 
 Variables: `CAPARAZON_COMPOSITOR=kde|niri` fuerza la detección de sesión;
-`ACCENT_THEME_REPO` y `ACCENT_THEME_SOURCE` apuntan a otro motor de tema.
+`ACCENT_THEME_REPO` y `ACCENT_THEME_SOURCE` apuntan a otro motor de tema, y
+`ACCENT_THEME_REF` a otro commit; `MATUGEN` indica qué `matugen` usar.
 
 Para probarla al momento:
 
@@ -566,6 +574,54 @@ quickshell -p ~/.config/quickshell/caparazon ipc call menu toggle
   monitor externo…): revisa la tabla de
   [dependencias funcionales](#dependencias-funcionales); cada fila dice qué
   herramienta habilita qué.
+
+### 7.8 Fedora (Plasma 6)
+
+Las dependencias salen de los repositorios oficiales:
+
+```bash
+sudo dnf install git python3 python3-dateutil python3-gobject inotify-tools \
+  util-linux kf6-kconfig qt6-qttools cava mpv
+```
+
+**Quickshell ≥ 0.3.** Fedora trae una versión anterior; hay una reciente en el
+COPR `duxlabs/dux-repo` (sustituye a `avengemedia/danklinux`, ya obsoleto):
+
+```bash
+sudo dnf copr enable duxlabs/dux-repo
+sudo dnf install quickshell            # no aceptes si aparece matugen
+sudo dnf copr disable duxlabs/dux-repo
+```
+
+Desactívalo al terminar: ese COPR también lleva `matugen` 4 y, si sigue activo,
+el siguiente `dnf upgrade` actualizaría el tuyo.
+
+**matugen ≥ 4, privado.** La versión 4 cambia su salida y rompe los scripts
+hechos para la 3, así que no actualices el paquete del sistema. Descarga el
+binario de [sus publicaciones](https://github.com/InioX/matugen/releases) y
+déjalo en `~/.local/share/caparazon/bin/matugen` (con permiso de ejecución), o
+instala con `MATUGEN=/ruta/a/matugen ./install.sh`. Solo lo usa Caparazón: no
+entra en el `PATH`. Si no hay ninguno privado, el instalador le pregunta la
+versión al del sistema (`matugen --version`) y solo lo usa si ya es la 4.
+
+**Alcance del color.** Por defecto el tema solo cambia los colores de
+Caparazón. `--tema-apps` lo extiende a otras aplicaciones y la elección se
+recuerda al actualizar; no lo uses si otra herramienta ya gestiona los colores
+de GTK o de KDE.
+
+**Probar sin cambiar nada.** `./install.sh --simular` lista cada archivo,
+servicio y atajo que tocaría.
+
+**Volver atrás.** Los originales se guardan una sola vez en
+`~/.local/share/caparazon/backup`. `./install.sh desinstalar` los devuelve,
+incluida la tecla **Meta** del lanzador de Plasma, y respeta lo que hayas
+cambiado después. Si la primera instalación falla o la cortas con Ctrl+C, se
+deshace sola; tras un corte en seco (kill -9, apagón) ejecuta
+`./install.sh desinstalar`, que se puede repetir las veces que haga falta. Lo
+que hubieras editado en archivos instalados queda en
+`~/.local/share/caparazon/backup-<fecha>/editados`.
+Las preferencias de Brave no se restauran, porque se perderían otros ajustes:
+queda una copia y el desinstalador dice dónde.
 
 ## 8. Personalización y configuración
 
@@ -688,9 +744,20 @@ Para desinstalar:
 ./install.sh desinstalar
 ```
 
-Quita la copia instalada, el servicio de systemd, los binarios de
-`~/.local/bin`, el script de KWin, el atajo global y el registro del motor de
-tema. No toca tu configuración ni el dotfile de niri.
+Quita la copia instalada, los servicios de systemd, los binarios de
+`~/.local/bin`, el script de KWin, el atajo global, el motor de tema y la caché
+(que incluye el historial del portapapeles), y devuelve los archivos que había.
+Conserva el dotfile de niri y tus ajustes de `~/.config/caparazon`, donde están
+los calendarios y la ubicación del clima; `--purgar` borra también los ajustes,
+salvo que ya existieran antes de instalar.
+
+Solo se toca lo que está apuntado en el respaldo. Si no lo hay (instalaciones
+de versiones anteriores), no se borra nada: se listan los posibles restos para
+que los revises a mano. Si algún paso falla, se hacen los demás, el respaldo se
+conserva y el comando termina con error; arregla la causa y repítelo. El
+manifiesto del respaldo se guarda por duplicado; si se dañaran los dos, el
+instalador se para sin cambiar nada y explica cómo usar el índice
+`recuperar.sh` que hay junto a las copias.
 
 ## 10. Caparazón Shell for Niri — Alpha
 

@@ -23,9 +23,14 @@ shell_root_from_launcher() {
     printf '%s\n' "$detected"
 }
 
+# Las rutas con espacios van entre comillas en la unit y en el .desktop.
+unquote() {
+    sed 's|^[[:space:]]*"\([^"]*\)".*|\1|'
+}
+
 # 1. La unit instalada: su ExecStart apunta al lanzador.
 if [ -r "$SYSTEMD_UNIT" ]; then
-    launcher="$(sed -n 's|^ExecStart=||p' "$SYSTEMD_UNIT" | head -n 1)"
+    launcher="$(sed -n 's|^ExecStart=||p' "$SYSTEMD_UNIT" | head -n 1 | unquote)"
     detected="$(shell_root_from_launcher "$launcher" || true)"
     if [ -n "$detected" ]; then
         printf '%s\n' "$detected"
@@ -38,7 +43,7 @@ if command -v systemctl >/dev/null 2>&1; then
     exec_start="$(systemctl --user show caparazon-shell.service \
         -p ExecStart --value 2>/dev/null || true)"
     launcher="$(printf '%s\n' "$exec_start" \
-        | sed -n 's|.*path=\([^ ;]*\).*|\1|p' | head -n 1)"
+        | sed -n 's|.*path=\([^;]*[^; ]\).*|\1|p' | head -n 1)"
     detected="$(shell_root_from_launcher "$launcher" || true)"
     if [ -n "$detected" ]; then
         printf '%s\n' "$detected"
@@ -48,14 +53,14 @@ fi
 
 # 3. Autostart antiguo (instalaciones previas al servicio).
 if [ -r "$AUTOSTART_FILE" ]; then
-    detected="$(sed -n 's|.*quickshell -p \([^ ]*\).*|\1|p' "$AUTOSTART_FILE" \
-        | head -n 1)"
+    detected="$(sed -n -e 's|.*quickshell -p "\([^"]*\)".*|\1|p' \
+        -e 's|.*quickshell -p \([^" ][^ ]*\).*|\1|p' "$AUTOSTART_FILE" | head -n 1)"
     if [ -n "$detected" ] && [ -f "$detected/shell.qml" ]; then
         printf '%s\n' "$detected"
         exit 0
     fi
-    launcher="$(sed -n 's|^Exec=[[:space:]]*\([^ ]*/scripts/caparazon-shell\)[[:space:]]*$|\1|p' \
-        "$AUTOSTART_FILE" | head -n 1)"
+    launcher="$(sed -n 's|^Exec=[[:space:]]*\(.*/scripts/caparazon-shell"\{0,1\}\)[[:space:]]*$|\1|p' \
+        "$AUTOSTART_FILE" | head -n 1 | unquote)"
     detected="$(shell_root_from_launcher "$launcher" || true)"
     if [ -n "$detected" ]; then
         printf '%s\n' "$detected"

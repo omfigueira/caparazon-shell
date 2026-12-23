@@ -20,9 +20,15 @@ say() {
     printf '%s\n' "$*"
 }
 
+# Como lo escribe install.sh: entre comillas si la ruta tiene espacios.
+exec_start="$launcher"
+case "$launcher" in
+    *[[:space:]]*) exec_start="\"$launcher\"" ;;
+esac
+
 rewrite_service() {
     mkdir -p "$SYSTEMD_DIR"
-    sed -e "s|@SHELL_LAUNCHER@|$launcher|g" \
+    sed -e "s|@SHELL_LAUNCHER@|$exec_start|g" \
         -e "s|@BIN_DIR@|$HOME/.local/bin|g" \
         "$shell_dir/integration/systemd/caparazon-shell.service.in" > "$UNIT"
 }
@@ -44,7 +50,7 @@ if [ ! -f "$UNIT" ]; then
     rewrite_service
 else
     exec_line="$(sed -n 's|^ExecStart=||p' "$UNIT" | head -n 1)"
-    if [ "$exec_line" = "$launcher" ]; then
+    if [ "$exec_line" = "$exec_start" ]; then
         say "Servicio: correcto."
     else
         say "Servicio: apuntaba a '$exec_line'; lo corrijo."

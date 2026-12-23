@@ -13,9 +13,10 @@ from pathlib import Path
 import pytest
 
 try:  # El motor falso del contrato del tema vive en otro test del mismo dir.
-    from test_theme_install_contract import make_fake_engine
+    from test_theme_install_contract import make_fake_engine, make_fake_matugen
 except ImportError:  # pragma: no cover - si pytest no inserta tests/ en sys.path
     make_fake_engine = None
+    make_fake_matugen = None
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = REPOSITORY_ROOT / "install.sh"
@@ -28,6 +29,7 @@ NIRI_CONFIG = REPOSITORY_ROOT / "integration" / "niri" / "config.kdl"
 def isolated_environment(tmp_path: Path, *, desktop: str) -> dict[str, str]:
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
+    assert make_fake_matugen is not None, "falta el matugen falso del contrato"
     return {
         "HOME": str(home),
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -37,6 +39,9 @@ def isolated_environment(tmp_path: Path, *, desktop: str) -> dict[str, str]:
         "XDG_RUNTIME_DIR": str(tmp_path / "runtime"),
         "XDG_CURRENT_DESKTOP": desktop,
         "GIT_TERMINAL_PROMPT": "0",
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent/bus",
+        "CAPARAZON_SKIP_VERSION_CHECK": "1",
+        "MATUGEN": str(make_fake_matugen(tmp_path)),
         # Si el instalador intentase clonar el motor, fallaría aquí de forma
         # local en vez de tocar la red.
         "ACCENT_THEME_REPO": str(tmp_path / "engine-fake"),
@@ -129,8 +134,10 @@ def test_the_installer_works_on_plasma_without_niri(tmp_path: Path) -> None:
     assert (home / ".config" / "quickshell" / "caparazon" / "shell.qml").is_file()
     # En Plasma el atajo global sigue siendo el de KDE.
     assert (home / ".config" / "kglobalshortcutsrc").is_file()
-    # El dotfile de niri también se ofrece (por si se instala niri después).
-    assert (home / ".config" / "niri" / "config.kdl").is_file()
+    # Sin niri instalado, el dotfile ni se ofrece ni se copia.
+    if shutil.which("niri") is None:
+        assert not (home / ".config" / "niri").exists()
+        assert "dotfile de niri a" not in result.stdout
 
 
 def test_the_installer_warns_when_niri_has_no_power_profiles_daemon(
@@ -177,15 +184,23 @@ def test_the_installer_warns_when_niri_has_no_waywallen_layer_shell(
 
 
 def _package_installed(name: str) -> bool:
-    """Si el paquete está instalado, según dpkg."""
+    """Si el paquete está instalado, según dpkg o rpm."""
+    if shutil.which("dpkg-query") is not None:
+        command = ["dpkg-query", "-W", "-f=${db:Status-Abbrev}", name]
+        expected = "ii"
+    elif shutil.which("rpm") is not None:
+        command = ["rpm", "-q", name]
+        expected = name
+    else:
+        return False
     result = subprocess.run(  # noqa: S603
-        ["dpkg-query", "-W", "-f=${db:Status-Abbrev}", name],  # noqa: S607
+        command,
         capture_output=True,
         text=True,
         timeout=30,
         check=False,
     )
-    return result.returncode == 0 and result.stdout.startswith("ii")
+    return result.returncode == 0 and result.stdout.startswith(expected)
 
 
 def icon_theme_state(environ: dict[str, str]) -> dict[str, object]:
@@ -359,20 +374,26 @@ def test_the_installer_does_not_touch_the_icon_theme_on_plasma(
     assert "CAPARAZON_ICON_THEME" not in config.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("system", "manager"), [("fedora", "dnf install"), ("pika", "apt install")]
+)
 def test_the_installer_mentions_papirus_only_when_it_is_missing(
-    tmp_path: Path,
+    tmp_path: Path, system: str, manager: str
 ) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash no disponible")
     environ = isolated_environment(tmp_path, desktop="niri")
+    release = tmp_path / "os-release"
+    release.write_text(f"ID={system}\n", encoding="utf-8")
+    environ["CAPARAZON_OS_RELEASE"] = str(release)
 
     result = run_installer(environ, answers="y\n")
 
     assert result.returncode == 0, result.stderr
     if _package_installed("papirus-icon-theme"):
-        assert "sudo apt install papirus-icon-theme" not in result.stdout
+        assert "install papirus-icon-theme" not in result.stdout
     else:
-        assert "sudo apt install papirus-icon-theme" in result.stdout
+        assert f"sudo {manager} papirus-icon-theme" in result.stdout
 
 
 def test_installer_copies_app_theme_assets_on_niri(tmp_path: Path) -> None:

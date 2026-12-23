@@ -1,0 +1,62 @@
+# Archivos de otras aplicaciones que escribe el motor accent-theme cuando se
+# pide el tema completo (./install.sh --tema-apps). Se respaldan antes.
+#
+#   salida  lo genera entero el motor
+#   fusion  es del usuario y el motor mezcla colores dentro
+#   copia   se guarda copia pero nunca se restaura sola: contiene ajustes
+#           ajenos al tema, y volver atrás los perdería
+#   plantilla / nativa  plantillas del motor que registra o copia el instalador
+#
+# Un comodín vale para una carpeta; lo que sigue se apunta exista o no.
+
+plantilla kitty
+plantilla ghostty
+plantilla konsole
+plantilla kate
+plantilla cava
+plantilla heroic
+plantilla zen
+plantilla steam
+plantilla gtk3
+plantilla gtk4
+nativa materialgram
+nativa obs
+
+salida ~/.config/gtk-3.0/colors.css
+salida ~/.config/gtk-4.0/colors.css
+salida ~/.config/ghostty/theme
+salida ~/.config/kitty/theme.conf
+salida ~/.config/heroic/themes/dinamico.css
+salida ~/.local/share/konsole/Dinamico.colorscheme
+salida ~/.local/share/org.kde.syntax-highlighting/themes/dinamico.theme
+salida ~/.local/share/Steam/millennium/themes/Material-Theme/css/main/colors/matugen.css
+salida ~/.cache/matugen-cava-snippet
+salida ~/.cache/matugen-zen-kde-accent.css
+salida $DATA/color-schemes/Matugen.colors
+salida $CONFIG/equibop/themes/midnight-accent-kde.theme.css
+salida ~/.var/app/org.equicord.equibop/config/equibop/themes/midnight-accent-kde.theme.css
+salida $CONFIG/obs-studio/themes/Dinamico.obt
+salida ~/.var/app/com.obsproject.Studio/config/obs-studio/themes/Dinamico.obt
+salida $CONFIG/materialgram/themes/Dinamico.tdesktop-theme
+salida ~/.var/app/io.github.kukuruzka165.materialgram/data/materialgram/tdata/Dinamico.tdesktop-theme
+salida ~/Documents/Dinamico.tdesktop-theme
+salida $CONFIG/millennium/dinamico-accent.txt
+salida ~/.zen/*.Default*/chrome/kde-accent.css
+salida ~/.var/app/app.zen_browser.zen/.zen/*.Default*/chrome/kde-accent.css
+
+fusion $CONFIG/kdeglobals
+fusion $CONFIG/cava/config
+fusion $CONFIG/millennium/config.json
+fusion ~/.zen/*.Default*/chrome/userChrome.css
+fusion ~/.zen/*.Default*/user.js
+fusion ~/.var/app/app.zen_browser.zen/.zen/*.Default*/chrome/userChrome.css
+fusion ~/.var/app/app.zen_browser.zen/.zen/*.Default*/user.js
+
+salida $CONFIG/niri/config.d/25-border-accent.kdl
+
+copia $CONFIG/BraveSoftware/Brave-Browser/Local State
+copia $CONFIG/BraveSoftware/Brave-Browser/Default/Preferences
+copia $CONFIG/BraveSoftware/Brave-Browser/Profile */Preferences
+copia ~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/Local State
+copia ~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/Default/Preferences
+copia ~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/Profile */Preferences

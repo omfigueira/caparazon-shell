@@ -46,7 +46,7 @@ def test_the_installer_writes_the_unit_and_enables_it() -> None:
 def test_the_installer_drops_the_autostart_desktop() -> None:
     contents = INSTALLER.read_text(encoding="utf-8")
 
-    assert 'rm -f "$AUTOSTART_DIR/caparazon.desktop"' in contents
+    assert 'rm -f "$AUTOSTART_DIR"/caparazon.desktop*' in contents
     assert "app-caparazon@autostart.service" in contents
 
 

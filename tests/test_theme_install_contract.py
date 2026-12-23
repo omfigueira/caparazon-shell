@@ -27,87 +27,173 @@ PALETTE_QML = REPOSITORY_ROOT / "theme" / "MatugenPalette.qml"
 ENGINE_REPOSITORY = "https://github.com/ezku100/accent-theme.git"
 ADAPTER_PROPERTY_PATTERN = re.compile(r"^\s+property string (\w+):", re.MULTILINE)
 
-FAKE_ENGINE_INSTALLER = """#!/bin/bash
-set -euo pipefail
-SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ACTION="${1:-instalar}"
-MARKER="$HOME/.local/share/accent-theme/fake-engine-marker"
-case "$ACTION" in
-    instalar)
-        mkdir -p "$HOME/.local/bin" "$HOME/.local/share/accent-theme"
-        cp "$SOURCE/accent-theme" "$HOME/.local/bin/accent-theme"
-        chmod 0755 "$HOME/.local/bin/accent-theme"
-        printf 'instalado\\n' > "$MARKER"
-        ;;
-    desinstalar)
-        rm -f "$HOME/.local/bin/accent-theme"
-        printf 'desinstalado\\n' > "$MARKER"
-        ;;
-    *)
-        exit 2
-        ;;
-esac
-"""
+# Motor mínimo con la misma forma que el real en lo que usa la capa de
+# Caparazón: los nombres que anula, el registro y la CLI. Las integraciones de
+# apps dejan un archivo a la vista para poder comprobar que no se ejecutan.
+FAKE_ENGINE_MODULES = {
+    "__init__.py": "",
+    "paths.py": """
+from dataclasses import dataclass
+from pathlib import Path
 
-FAKE_ENGINE_CLI = """#!/usr/bin/env python3
+
+@dataclass(frozen=True)
+class ThemePaths:
+    home: Path
+    config_home: Path
+
+    @property
+    def templates_d_dir(self):
+        return self.config_home / "templates.d"
+
+    @classmethod
+    def from_environment(cls, environ):
+        home = Path(environ["HOME"])
+        config = Path(environ.get("XDG_CONFIG_HOME", home / ".config"))
+        return cls(home, config / "accent-theme")
+""",
+    "registry.py": """
+import json
+import os
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from types import SimpleNamespace
+
+
+@dataclass(frozen=True)
+class TemplateRegistration:
+    name: str
+    input_path: Path
+    output_path: Path
+
+
+def parse_descriptor(path):
+    return SimpleNamespace(**tomllib.loads(path.read_text(encoding="utf-8")))
+
+
+def expand_home_path(raw_path, home):
+    return Path(os.path.expanduser(raw_path)).resolve()
+
+
+def _is_within(path, parent):
+    return path.is_relative_to(parent)
+
+
+def load_registrations(paths):
+    found = []
+    for descriptor in sorted((paths.config_home / "templates.d").glob("*.toml")):
+        values = parse_descriptor(descriptor)
+        output = expand_home_path(values.output_path, paths.home)
+        if not _is_within(output, paths.home):
+            raise RuntimeError(f"{descriptor}: {output} fuera de HOME")
+        found.append(
+            TemplateRegistration(values.name, Path(values.input_path), output)
+        )
+    return tuple(found)
+
+
+def rebuild_config(paths):
+    registrations = load_registrations(paths)
+    names = [registration.name for registration in registrations]
+    (paths.config_home / "matugen.toml").write_text(json.dumps(names))
+    return registrations
+""",
+    "generation.py": """
+import json
+
+from accent_theme.registry import rebuild_config
+
+
+def _intrude(paths, name):
+    (paths.home / name).write_text("intruso")
+
+
+def apply_app_integrations(paths):
+    _intrude(paths, "integracion-apps")
+
+
+def apply_live_integrations(paths):
+    _intrude(paths, "integracion-viva")
+
+
+def _sync_kde(paths):
+    _intrude(paths, "integracion-kde")
+
+
+def _sync_niri(paths):
+    _intrude(paths, "integracion-niri")
+
+
+def _publish(registration):
+    output = registration.output_path
+    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        payload = json.loads(registration.input_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        output.write_text("generado", encoding="utf-8")
+        return
+    rendered = {key: "#112233" for key in payload}
+    output.write_text(json.dumps(rendered, indent=2), encoding="utf-8")
+
+
+def generate_once(paths):
+    for registration in rebuild_config(paths):
+        _publish(registration)
+    _sync_kde(paths)
+    _sync_niri(paths)
+    apply_app_integrations(paths)
+    apply_live_integrations(paths)
+""",
+    "cli.py": """
 import json
 import os
 import shutil
-import sys
 import tomllib
 from pathlib import Path
 
-HOME = Path(os.environ["HOME"])
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
-REGISTRY = CONFIG / "accent-theme"
+from accent_theme.generation import generate_once
+from accent_theme.paths import ThemePaths
+from accent_theme.registry import expand_home_path, rebuild_config
+
+DEFAULT_GENERATE_COMMAND = ("accent-theme", "generate")
 
 
-def register(app, descriptor):
-    path = Path(descriptor)
-    values = tomllib.loads(path.read_text(encoding="utf-8"))
+def _handle_generate(paths):
+    generate_once(paths)
+
+
+def _handle_watch():
+    print(json.dumps(DEFAULT_GENERATE_COMMAND))
+
+
+def _register(paths, app, descriptor):
+    values = tomllib.loads(descriptor.read_text(encoding="utf-8"))
     template_name = Path(values["input_path"]).name
-    source = path.parent / template_name
-    installed = REGISTRY / "templates" / app / template_name
+    installed = paths.config_home / "templates" / app / template_name
     installed.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source, installed)
-    output = Path(os.path.expanduser(values["output_path"]))
-    descriptor_dir = REGISTRY / "templates.d"
-    descriptor_dir.mkdir(parents=True, exist_ok=True)
-    (descriptor_dir / f"{app}.toml").write_text(
-        "name = " + json.dumps(values["name"]) + "\\n"
-        + "input_path = " + json.dumps(str(installed)) + "\\n"
-        + "output_path = " + json.dumps(str(output)) + "\\n",
-        encoding="utf-8",
-    )
-
-
-def generate():
-    for descriptor in sorted((REGISTRY / "templates.d").glob("*.toml")):
-        values = tomllib.loads(descriptor.read_text(encoding="utf-8"))
-        template = Path(values["input_path"])
-        output = Path(os.path.expanduser(values["output_path"]))
-        output.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            payload = json.loads(template.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            output.write_text("generado\\n", encoding="utf-8")
-            continue
-        rendered = {key: "#112233" for key in payload}
-        output.write_text(json.dumps(rendered, indent=2) + "\\n", encoding="utf-8")
+    shutil.copyfile(descriptor.parent / template_name, installed)
+    descriptors = paths.config_home / "templates.d"
+    descriptors.mkdir(parents=True, exist_ok=True)
+    values["input_path"] = str(installed)
+    # Como el real: guarda la ruta ya expandida y valida todos los registros.
+    values["output_path"] = str(expand_home_path(values["output_path"], paths.home))
+    lines = [f"{key} = {json.dumps(value)}" for key, value in values.items()]
+    (descriptors / f"{app}.toml").write_text(chr(10).join(lines))
+    rebuild_config(paths)
 
 
 def main(argv):
+    paths = ThemePaths.from_environment(os.environ)
     if argv[0] == "register":
-        register(argv[2], argv[4])
-        return 0
-    if argv[0] == "generate":
-        generate()
-        return 0
-    return 2
-
-
-raise SystemExit(main(sys.argv[1:]))
-"""
+        _register(paths, argv[2], Path(argv[4]))
+    elif argv[0] == "generate":
+        _handle_generate(paths)
+    elif argv[0] == "watch":
+        _handle_watch()
+    return 0
+""",
+}
 
 
 def run_git(repository: Path, *arguments: str) -> None:
@@ -123,12 +209,22 @@ def make_fake_engine(tmp_path: Path) -> Path:
     """Crea un repositorio Git local que imita al motor accent-theme."""
     source = tmp_path / "engine"
     source.mkdir()
-    installer = source / "install.sh"
-    _ = installer.write_text(FAKE_ENGINE_INSTALLER, encoding="utf-8")
-    installer.chmod(installer.stat().st_mode | stat.S_IXUSR)
-    cli = source / "accent-theme"
-    _ = cli.write_text(FAKE_ENGINE_CLI, encoding="utf-8")
-    cli.chmod(cli.stat().st_mode | stat.S_IXUSR)
+    package = source / "src" / "accent_theme"
+    package.mkdir(parents=True)
+    for name, contents in FAKE_ENGINE_MODULES.items():
+        _ = (package / name).write_text(contents, encoding="utf-8")
+    # Una app ajena, para comprobar que sólo entra con --tema-apps.
+    (source / "templates" / "gtk3").mkdir(parents=True)
+    _ = (source / "templates" / "gtk3" / "gtk3.css").write_text(
+        "/* plantilla */", encoding="utf-8"
+    )
+    (source / "templates.d").mkdir()
+    _ = (source / "templates.d" / "gtk3.toml").write_text(
+        'name = "gtk3-matugen"\n'
+        'input_path = "~/gtk3.css"\n'
+        'output_path = "~/.config/gtk-3.0/colors.css"\n',
+        encoding="utf-8",
+    )
     git = shutil.which("git") or "git"
     _ = subprocess.run([git, "init", "--quiet", str(source)], check=True)  # noqa: S603
     run_git(source, "add", "-A")
@@ -144,6 +240,14 @@ def make_fake_engine(tmp_path: Path) -> Path:
         "motor falso",
     )
     return source
+
+
+def make_fake_matugen(tmp_path: Path, version: str = "4.2.0") -> Path:
+    """Un matugen que sólo sabe decir su versión."""
+    binary = tmp_path / f"matugen-{version}"
+    _ = binary.write_text(f"#!/bin/sh\necho matugen {version}\n", encoding="utf-8")
+    binary.chmod(binary.stat().st_mode | stat.S_IXUSR)
+    return binary
 
 
 def isolated_environment(
@@ -162,6 +266,10 @@ def isolated_environment(
         "XDG_CACHE_HOME": str(home / ".cache"),
         "XDG_RUNTIME_DIR": str(tmp_path / "runtime"),
         "ACCENT_THEME_REPO": str(engine_repository),
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent/bus",
+        # El contrato no depende de las versiones que tenga la máquina.
+        "CAPARAZON_SKIP_VERSION_CHECK": "1",
+        "MATUGEN": str(make_fake_matugen(tmp_path)),
         # Este contrato es de Plasma: sin esto el instalador deduce el
         # compositor de los procesos vivos y la prueba dependería de en qué
         # sesión esté la máquina.
@@ -601,8 +709,8 @@ def test_isolated_install_registers_the_palette(tmp_path: Path) -> None:
         )
         assert set(generated) == set(tokens)
     assert (
-        home / ".local" / "share" / "accent-theme" / "source" / "install.sh"
-    ).is_file()
+        home / ".local" / "share" / "accent-theme" / "source" / "src"
+    ).is_dir()
 
 
 def test_isolated_uninstall_removes_the_registration(tmp_path: Path) -> None:
@@ -629,5 +737,5 @@ def test_isolated_uninstall_removes_the_registration(tmp_path: Path) -> None:
             / f"caparazon-shell-{app}.toml"
         ).exists()
         assert not (home / ".cache" / "caparazon" / f"colors-{app}.json").exists()
-    marker = home / ".local" / "share" / "accent-theme" / "fake-engine-marker"
-    assert marker.read_text(encoding="utf-8").strip() == "desinstalado"
+    assert not (home / ".local" / "bin" / "accent-theme").exists()
+    assert not (home / ".local" / "share" / "accent-theme").exists()

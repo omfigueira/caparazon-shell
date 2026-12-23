@@ -75,7 +75,9 @@ def test_the_installer_installs_the_solo_maximize_helper() -> None:
     contents = INSTALLER.read_text(encoding="utf-8")
 
     assert 'install -m755 "$REPO/integration/bin/niri-solo-maximize" "$BIN_DIR/"' in contents
-    assert 'rm -f "$BIN_DIR/niri-solo-maximize"' in contents
+    # Desinstalar quita lo que está en la lista de rutas del instalador.
+    targets = contents.partition("list_targets() {")[2].partition("\n}\n")[0]
+    assert '"$BIN_DIR/niri-solo-maximize"' in targets
 
 
 def test_the_solo_maximize_helper_ships_with_the_shell() -> None:
