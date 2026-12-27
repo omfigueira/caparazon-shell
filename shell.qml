@@ -17,7 +17,7 @@ import "theme"
 ShellRoot {
     id: shellRoot
 
-    // Watcher de la ventana activa: un solo journalctl para todas las barras.
+    // Ventana activa y lista de ventanas: una sola instancia para todas las barras.
     ActiveWindowService {
         id: activeWindowService
     }
@@ -62,9 +62,15 @@ ShellRoot {
         id: resourceService
     }
 
-    // Gestor de escritorios virtuales: un solo dbus-monitor para todas las barras.
+    // Gestor de escritorios virtuales: una sola instancia para todas las barras.
     WorkspacesService {
         id: workspacesSvc
+    }
+
+    // Un solo proceso vigila el compositor y alimenta a los dos servicios.
+    CompositorWatcher {
+        windowsService: activeWindowService
+        workspacesService: workspacesSvc
     }
 
     // Historial de portapapeles: un solo watcher para toda la shell.

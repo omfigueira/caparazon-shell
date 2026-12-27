@@ -992,9 +992,11 @@ caparazon-wm keyboard-layout   # idioma de teclado (niri)
 caparazon-wm logout            # cerrar sesión según el compositor
 ```
 
-Los watchers (`watch-workspaces`, `watch-windows`) emiten una línea JSON por
-evento. En KWin los datos viajan por el journal del compositor
-(`journalctl -f`); en niri, por el `event-stream` del IPC.
+La shell mantiene un solo watcher, `caparazon-wm watch`: emite una línea JSON
+por cambio, etiquetada como `windows` o `workspaces`. En KWin las ventanas salen
+del caché del puente y los escritorios de `dbus-monitor`; en niri, todo del
+`event-stream` del IPC. `watch-windows` y `watch-workspaces` siguen disponibles
+por separado.
 
 ### Bucle de desarrollo
 

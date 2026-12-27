@@ -11,6 +11,8 @@ Subcomandos estables (el QML sólo invoca estos):
   watch-workspaces una línea JSON por cambio, en bucle
   windows          JSON {appId, title, appIds}
   watch-windows    una línea JSON por cambio de ventana, en bucle
+  watch            los dos anteriores en un solo proceso, cada línea etiquetada:
+                   {"type": "windows"|"workspaces", "state": <mismo JSON>}
   window-action    ciclo del dock: enfoca / minimiza / restaura
   workspace-switch cambia al escritorio N (1-based)
   power-profile    perfil energético actual (JSON) y --set para aplicarlo
@@ -713,6 +715,178 @@ def watch_windows() -> int:
             }
             print(json.dumps(state), flush=True)
         time.sleep(0.25)
+
+
+# --- watcher único -----------------------------------------------------------
+
+# Un cambio llega como una ráfaga de líneas: se espera a este silencio para
+# emitir una sola vez, sin pasar del tope si las líneas no paran.
+WATCH_SETTLE = 0.02
+WATCH_SETTLE_MAX = 0.2
+WATCH_CACHE_INTERVAL = 0.25
+WATCH_RETRY = 5.0
+
+
+def _watch_stop(signum: int, _frame: Any) -> None:
+    """Sale con una excepción para que los finally paren al proceso hijo."""
+    raise SystemExit(128 + signum)
+
+
+def _watch_spawn(command: list[str]) -> subprocess.Popen[bytes]:
+    # Quien mata con SIGKILL no deja correr el finally: setpriv pide al kernel
+    # que avise al hijo si este proceso muere.
+    setpriv = shutil.which("setpriv")
+    if setpriv:
+        command = [setpriv, "--pdeathsig", "TERM", "--", *command]
+    return subprocess.Popen(  # noqa: S603
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _watch_reap(proc: subprocess.Popen[bytes]) -> None:
+    proc.terminate()
+    try:
+        proc.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    if proc.stdout is not None:
+        proc.stdout.close()
+
+
+def watch() -> int:
+    """Ventanas y escritorios en un solo proceso, hasta SIGTERM.
+
+    También termina si el lector cierra la tubería. En niri acaba con su
+    event-stream; en KWin las ventanas salen del caché y siguen aunque
+    dbus-monitor falte o muera.
+    """
+    niri = detect_compositor() == "niri"
+    if niri:
+        source = shutil.which("niri")
+        if not source:
+            return 1
+        command = [source, "msg", "--json", "event-stream"]
+    else:
+        source = shutil.which("dbus-monitor")
+        command = [
+            source,
+            "--session",
+            "type='signal',interface='org.kde.KWin.VirtualDesktopManager'",
+        ] if source else []
+    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(signum, _watch_stop)
+    try:
+        return _watch_loop(command, niri=niri)
+    except BrokenPipeError:
+        # Lo que quede en el búfer se descarta al salir, sin otro error.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
+
+
+def _watch_loop(command: list[str], *, niri: bool) -> int:
+    import select  # sólo lo usa watch
+
+    states = {
+        "windows": windows_state_niri if niri else windows_state_kwin,
+        "workspaces": workspaces_state_niri if niri else workspaces_state_kwin,
+    }
+    cache = windows_cache_path()
+    signature = ""
+    next_cache = 0.0
+    next_spawn = 0.0
+    # niri manda el estado completo al conectar; en KWin se emite de entrada,
+    # para no perder lo que cambió mientras no había watcher.
+    pending = set() if niri else {"workspaces"}
+    pending_since = due = time.monotonic()
+    tail = b""
+    ended = False
+    proc: subprocess.Popen[bytes] | None = None
+    # Sin eventos pedidos, poll sólo avisa de que el lector cerró la tubería.
+    output = sys.stdout.fileno()
+    poller = select.poll()
+    poller.register(output, 0)
+    try:
+        while True:
+            now = time.monotonic()
+            if command and proc is None and not ended and now >= next_spawn:
+                next_spawn = now + WATCH_RETRY
+                try:
+                    proc = _watch_spawn(command)
+                except OSError:
+                    if niri:
+                        return 1
+                else:
+                    assert proc.stdout is not None
+                    poller.register(proc.stdout, select.POLLIN)
+
+            ready: set[str] = set()
+            if not niri and now >= next_cache:
+                next_cache = now + WATCH_CACHE_INTERVAL
+                current = windows_cache_signature(cache)
+                if current != signature:
+                    signature = current
+                    ready.add("windows")
+            if pending and (ended or now >= due):
+                ready |= pending
+                pending = set()
+            for kind in sorted(ready):
+                try:
+                    state = states[kind]()
+                except (OSError, subprocess.TimeoutExpired):
+                    # El compositor no contesta: se reintenta, y mientras
+                    # tanto el otro estado sigue su curso.
+                    pending.add(kind)
+                    pending_since = due = time.monotonic() + 1.0
+                    continue
+                print(json.dumps({"type": kind, "state": state}), flush=True)
+            if ended:
+                return 0
+
+            wakeups = [due] if pending else []
+            if not niri:
+                wakeups.append(next_cache)
+            if command and proc is None:
+                wakeups.append(next_spawn)
+            timeout = None
+            if wakeups:
+                timeout = max(0.0, min(wakeups) - time.monotonic()) * 1000
+            for fd, _event in poller.poll(timeout):
+                if fd == output:
+                    return 0
+                assert proc is not None
+                # Bytes del descriptor: el búfer de texto de Python retendría
+                # líneas ya leídas sin que poll volviera a avisar.
+                chunk = os.read(fd, 65536)
+                affected: set[str] = set()
+                if niri:
+                    lines = (tail + chunk).split(b"\n")
+                    # Al cerrarse, lo que quede sin salto también cuenta.
+                    tail = lines.pop() if chunk else b""
+                    for raw in lines:
+                        line = raw.decode("utf-8", "replace")
+                        if niri_event_affects_windows(line):
+                            affected.add("windows")
+                        if niri_event_affects_workspaces(line):
+                            affected.add("workspaces")
+                elif chunk:
+                    affected.add("workspaces")
+                if affected:
+                    now = time.monotonic()
+                    if not pending:
+                        pending_since = now
+                    pending |= affected
+                    due = min(now + WATCH_SETTLE, pending_since + WATCH_SETTLE_MAX)
+                if not chunk:
+                    poller.unregister(fd)
+                    _watch_reap(proc)
+                    proc = None
+                    ended = niri
+    finally:
+        if proc is not None:
+            _watch_reap(proc)
 
 
 # --- acción del dock ---------------------------------------------------------
@@ -5081,7 +5255,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args:
         sys.stderr.write(
             "uso: caparazon-wm {detect|active-output|primary-output|monitors|"
-            "workspaces|watch-workspaces|windows|watch-windows|"
+            "workspaces|watch-workspaces|windows|watch-windows|watch|"
             "window-action|workspace-switch|power-profile|brightness|nightlight|screenshot|"
             "record|open|icon-theme|app-theme|cursor-theme|keyboard-layout|"
             "window-style|window-behavior|theme|logout} [args]\n"
@@ -5126,6 +5300,8 @@ def main(argv: list[str] | None = None) -> int:
         return print_windows()
     if cmd == "watch-windows":
         return watch_windows()
+    if cmd == "watch":
+        return watch()
     if cmd == "window-action":
         if len(rest) < 1:
             sys.stderr.write("uso: caparazon-wm window-action <active> [candidatos...]\n")

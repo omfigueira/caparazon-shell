@@ -5,6 +5,7 @@ import QtQuick
 // Servicio global de escritorios: una sola instancia para todas las barras.
 // Habla con caparazon-wm (kwin o niri); la ocupación y el estado vienen en
 // el mismo JSON. El caché local sigue de respaldo si el CLI falla.
+// Aquí sólo está la lectura inicial; los cambios los trae CompositorWatcher.
 Item {
     id: root
     visible: false
@@ -131,21 +132,6 @@ Item {
                 } catch (e) {
                     console.log("caparazon: fallo al parsear escritorios:", e);
                 }
-            }
-        }
-    }
-
-    Process {
-        id: watcher
-        running: true
-        command: ["caparazon-wm", "watch-workspaces"]
-        stdout: SplitParser {
-            onRead: function(line) {
-                if (!line || line.length === 0)
-                    return;
-                try {
-                    root.applyState(JSON.parse(line));
-                } catch (e) { }
             }
         }
     }

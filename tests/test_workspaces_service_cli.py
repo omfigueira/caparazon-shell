@@ -10,7 +10,8 @@ def test_workspaces_service_uses_cli() -> None:
     contents = SERVICE.read_text(encoding="utf-8")
     assert '"caparazon-wm"' in contents
     assert '"workspaces"' in contents
-    assert '"watch-workspaces"' in contents
+    # Los cambios llegan de CompositorWatcher: no debe volver a tener el suyo.
+    assert "watch-workspaces" not in contents
 
 
 def test_workspaces_service_has_no_kwin_direct() -> None:

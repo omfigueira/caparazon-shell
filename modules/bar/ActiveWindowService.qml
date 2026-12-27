@@ -2,8 +2,9 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Watcher único para toda la shell: caparazon-wm expone el estado de
-// ventanas (KWin vía script/journal o niri vía IPC) con el mismo shape.
+// Ventanas de toda la shell, en una sola instancia: caparazon-wm expone su
+// estado (KWin vía el caché del puente o niri vía IPC) con el mismo shape.
+// Aquí sólo está la lectura inicial; los cambios los trae CompositorWatcher.
 Item {
     id: root
     visible: false
@@ -33,21 +34,6 @@ Item {
                 } catch (e) {
                     console.log("caparazon: fallo al parsear ventanas:", e);
                 }
-            }
-        }
-    }
-
-    Process {
-        id: watcher
-        running: true
-        command: ["caparazon-wm", "watch-windows"]
-        stdout: SplitParser {
-            onRead: function(line) {
-                if (!line || line.length === 0)
-                    return;
-                try {
-                    root.applyState(JSON.parse(line));
-                } catch (e) { }
             }
         }
     }

@@ -896,9 +896,11 @@ caparazon-wm keyboard-layout   # keyboard language (niri)
 caparazon-wm logout            # log out according to the compositor
 ```
 
-The watchers (`watch-workspaces`, `watch-windows`) emit one JSON line per
-event. On KWin the data travels through the compositor journal
-(`journalctl -f`); on niri, through the IPC `event-stream`.
+The shell keeps a single watcher, `caparazon-wm watch`: it emits one JSON line
+per change, tagged `windows` or `workspaces`. On KWin windows come from the
+bridge cache and desktops from `dbus-monitor`; on niri, everything comes from
+the IPC `event-stream`. `watch-windows` and `watch-workspaces` remain available
+separately.
 
 ### Development loop
 
