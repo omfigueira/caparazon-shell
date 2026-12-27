@@ -11,6 +11,7 @@ display.json junto al resto de la disposición.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -202,3 +203,51 @@ def test_liquid_glass_keeps_the_shell_accent_border_visible() -> None:
     # (GlassCard) apagan borderStrength; su acento es el tinte, no el borde.
     card = contents(REPOSITORY_ROOT / "components" / "GlassCard.qml")
     assert "borderStrength: 0.0" in card
+
+
+# Lo que puede declararse dentro de una GlassCard porque no pinta nada.
+NON_VISUAL_CHILDREN = re.compile(r"Behavior|MouseArea|Timer|Connections|\w+(?:Handler|Animation)")
+
+
+def glass_card_children(source: str) -> list[tuple[int, str]]:
+    """Línea de cada GlassCard y tipo de cada hijo directo que declara."""
+    # Sin comentarios ni cadenas, para que sus llaves no descuadren la cuenta.
+    code = re.sub(
+        r'"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*.*?\*/',
+        lambda match: re.sub(r"[^\n]", " ", match[0]),
+        source,
+        flags=re.DOTALL,
+    )
+    children = []
+    for card in re.finditer(r"\bGlassCard\s*\{", code):
+        depth, end, body = 1, card.end(), ""
+        while depth:
+            char = code[end]
+            depth -= char == "}"
+            if depth == 1:
+                body += char
+            depth += char == "{"
+            end += 1
+        line = code.count("\n", 0, card.start()) + 1
+        # `propiedad: Tipo {` es un valor, no un hijo.
+        for child in re.finditer(r"(?<![\w.:])(?<!: )([A-Z]\w*)(?:\s+on\s+[\w.]+)?\s*\{", body):
+            children.append((line, child[1]))
+    return children
+
+
+def test_glass_cards_never_hold_visual_children() -> None:
+    # El shader sólo usa el alfa de la capa: con cristal, todo lo que se pinte
+    # dentro de la tarjeta desaparece. El contenido va de hermano, encima.
+    files = [
+        REPOSITORY_ROOT / "shell.qml",
+        *(REPOSITORY_ROOT / "components").rglob("*.qml"),
+        *(REPOSITORY_ROOT / "modules").rglob("*.qml"),
+    ]
+    offenders = [
+        f"{path.relative_to(REPOSITORY_ROOT)}:{line} {child}"
+        for path in files
+        for line, child in glass_card_children(contents(path))
+        if not NON_VISUAL_CHILDREN.fullmatch(child)
+    ]
+
+    assert not offenders, f"GlassCard con contenido visual dentro: {offenders}"

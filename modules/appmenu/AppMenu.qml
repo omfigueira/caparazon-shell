@@ -3242,13 +3242,19 @@ PanelWindow {
                             delegate: Row {
                                 spacing: 5
 
-                                GlassCard {
+                                Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 20
                                     height: 18
-                                    radius: 5
-                                    fill: Theme.chip
-                                    bevel: 3
+
+                                    // El cristal va detrás de la letra, no como su
+                                    // padre: el shader la taparía.
+                                    GlassCard {
+                                        anchors.fill: parent
+                                        radius: 5
+                                        fill: Theme.chip
+                                        bevel: 3
+                                    }
 
                                     Text {
                                         anchors.centerIn: parent
