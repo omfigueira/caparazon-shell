@@ -276,6 +276,45 @@ def test_every_problem_is_reported_at_once_with_apt_hints(
     assert "dnf" not in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("system", "hints"),
+    [
+        ("fedora", {"sudo dnf install ddcutil"}),
+        ("cachyos", {"sudo apt install ddcutil", "sudo pacman -S ddcutil"}),
+    ],
+)
+def test_a_missing_ddcutil_only_warns(
+    tmp_path: Path, environ: dict[str, str], system: str, hints: set[str]
+) -> None:
+    """Sin ddcutil sólo se pierde el brillo externo: se avisa y se sigue."""
+    before = snapshot(tmp_path / "home")
+    Path(environ["CAPARAZON_OS_RELEASE"]).write_text(f"ID={system}\n", encoding="utf-8")
+    # El PATH de siempre, pero sin ddcutil aunque el sistema lo tenga.
+    tools = tmp_path / "sin-ddcutil"
+    tools.mkdir()
+    for folder in environ["PATH"].split(":"):
+        for tool in Path(folder).glob("*"):
+            link = tools / tool.name
+            if tool.name != "ddcutil" and not link.is_symlink():
+                link.symlink_to(tool)
+    environ["PATH"] = str(tools)
+
+    plan = install(environ, "--simular")
+    assert "falta ddcutil" in plan
+    assert {
+        command
+        for command in (
+            "sudo dnf install ddcutil",
+            "sudo apt install ddcutil",
+            "sudo pacman -S ddcutil",
+        )
+        if command in plan
+    } == hints
+    assert snapshot(tmp_path / "home") == before
+
+    assert "falta ddcutil" in install(environ, "instalar")
+
+
 def test_an_unknown_engine_aborts_without_touching_home(
     tmp_path: Path, environ: dict[str, str]
 ) -> None:

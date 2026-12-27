@@ -5,6 +5,7 @@ import Quickshell.Widgets
 import QtQuick
 import QtQuick.Effects
 import "../../theme"
+import "../../components"
 import "../icons"
 import "../appmenu"
 import "../music"
@@ -79,6 +80,7 @@ PanelWindow {
         { key: "rapidas", icon: "preferences-system", label: "Configs rápidas" },
         { key: "calendario", icon: "notifications", label: "Calendario" },
         { key: "musica", icon: "audio", label: "Música" },
+        { key: "diseno", icon: "applications-graphics", label: "Diseño" },
         { key: "sistema", icon: "utilities-system-monitor", label: "Monitor del sistema" },
         { key: "configs", glyph: "猫", label: "Configs de Caparazón Shell" }
     ]
@@ -201,18 +203,37 @@ PanelWindow {
             anchors.fill: parent
         }
 
-        MultiEffect {
-            id: cardFx
-            source: cardSurface
-            anchors.fill: cardSurface
-            blurMax: 16
-            shadowEnabled: true
-            shadowColor: "black"
-            shadowOpacity: 0.38
-            shadowBlur: 0.5
-            shadowScale: 0.97
-            shadowHorizontalOffset: 0
-            shadowVerticalOffset: 16
+        RectangularShadow {
+            anchors.fill: parent
+            visible: Theme.liquidGlass
+            radius: 24
+            blur: 32
+            offset: Qt.vector2d(0, 16)
+            color: Qt.rgba(0, 0, 0, 0.38)
+        }
+
+        // En Liquid Glass el MultiEffect se destruye: si apunta a la misma
+        // tarjeta que lleva el shader, comparte su textura y la encoge con
+        // shadowScale (la tarjeta dejaría de cubrir su tamaño real).
+        Loader {
+            active: !Theme.liquidGlass
+            anchors.fill: parent
+
+            sourceComponent: Component {
+                MultiEffect {
+                    id: cardFx
+                    source: cardSurface
+                    anchors.fill: parent
+                    blurMax: 16
+                    shadowEnabled: true
+                    shadowColor: "black"
+                    shadowOpacity: 0.38
+                    shadowBlur: 0.5
+                    shadowScale: 0.97
+                    shadowHorizontalOffset: 0
+                    shadowVerticalOffset: 16
+                }
+            }
         }
 
         Rectangle {
@@ -220,9 +241,20 @@ PanelWindow {
             anchors.fill: parent
             radius: 24
             color: Theme.surface
-            border.width: 1
-            border.color: Theme.m3OutlineVariant
-            visible: false
+            border.width: ShellLayout.shellAccentBorder
+                ? Theme.shellOutlineWidth : 1
+            border.color: ShellLayout.shellAccentBorder
+                ? Theme.m3Primary : Theme.m3OutlineVariant
+            // Normal: la dibuja el MultiEffect con su sombra. Liquid Glass:
+            // esta capa hace de máscara del shader y la sombra la pone
+            // RectangularShadow.
+            visible: Theme.liquidGlass
+            layer.enabled: Theme.liquidGlass
+            layer.effect: LiquidGlass {
+                uW: cardSurface.width
+                uH: cardSurface.height
+                glassAlpha: 0.68
+            }
         }
 
         // ── Fondo ambiental de Música ──────────────────────────────────
@@ -382,7 +414,14 @@ PanelWindow {
             width: root.railWidth - 2 * root.railInset
             height: parent.height - 2 * root.railInset
             radius: 18
-            color: Theme.chip
+            color: "transparent"
+
+            GlassCard {
+                anchors.fill: parent
+                radius: rail.radius
+                fill: Theme.chip
+                bevel: 6
+            }
 
             Column {
                 anchors {
@@ -463,6 +502,8 @@ PanelWindow {
                         return niriConfigsComponent;
                     if (root.category === "configs")
                         return configComponent;
+                    if (root.category === "diseno")
+                        return designComponent;
                     if (root.category === "musica")
                         return musicComponent;
                     if (root.category === "sistema")
@@ -532,6 +573,13 @@ PanelWindow {
             Component {
                 id: configComponent
                 ShellConfigPanel {
+                    anchors.fill: parent
+                }
+            }
+
+            Component {
+                id: designComponent
+                DesignPanel {
                     anchors.fill: parent
                     musicSettings: root.musicSettings
                 }

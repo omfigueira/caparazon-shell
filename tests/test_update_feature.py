@@ -90,7 +90,8 @@ def test_check_reports_available_dirty(tmp_path: Path) -> None:
     push_new_commit(seed)
     (work / "dato.txt").write_text("local\n", encoding="utf-8")
 
-    assert check(work) == "available 1 dirty"
+    # Primera línea: el estado; después, los archivos que bloquean.
+    assert check(work) == "available 1 dirty\ndato.txt"
 
 
 def test_check_ignores_untracked_files(tmp_path: Path) -> None:
@@ -133,6 +134,32 @@ def test_update_refuses_dirty_repo(tmp_path: Path) -> None:
     assert (work / "dato.txt").read_text(encoding="utf-8") == "local\n"
     log = (cache / "caparazon" / "update.log").read_text(encoding="utf-8")
     assert "cambios locales" in log
+
+
+def test_update_status_keeps_the_dirty_files() -> None:
+    """Los archivos que bloquean llegan a la shell para nombrarlos."""
+    contents = UPDATE_STATUS.read_text(encoding="utf-8")
+
+    assert "property var dirtyFiles" in contents
+    assert "root.dirtyFiles = files" in contents
+    # Un estado sin cambios locales los limpia (nada obsoleto que mostrar).
+    assert contents.count("root.dirtyFiles = []") >= 3
+
+
+def test_panel_suggests_rewriting_the_local_changes() -> None:
+    """El veto ya no es un callejón sin salida: la tarjeta explica qué
+    archivos están, qué hacer (reescribirlos) y por qué (puede romper la
+    shell). El botón sigue en pausa hasta resolverlos."""
+    contents = PANEL.read_text(encoding="utf-8")
+
+    assert "Reescríbelos antes de actualizar" in contents
+    assert "puede romper la shell" in contents
+    assert "actualiza a mano" not in contents
+    assert "UpdateStatus.dirtyFiles" in contents
+    # El veto se mantiene: el actualizador no toca un repo dirty.
+    assert "root.state !== \"available\" || root.dirty" in UPDATE_STATUS.read_text(
+        encoding="utf-8"
+    )
 
 
 def test_theme_registers_update_status() -> None:
@@ -200,6 +227,17 @@ def test_panel_offers_a_manual_check() -> None:
     assert '"Actualizar ahora"' in contents
     assert "UpdateStatus.refresh()" in contents
     assert "UpdateStatus.loaded" in contents
+
+
+def test_the_updater_restarts_the_current_service() -> None:
+    """El actualizador reinicia la unit que crea install.sh, no la vieja
+    de autostart: con el nombre viejo el restart siempre falla y el
+    relanzonqueo manual compite con el Restart=on-failure del servicio
+    (dos quickshell a la vez)."""
+    contents = UPDATE_SCRIPT.read_text(encoding="utf-8")
+
+    assert "systemctl --user restart caparazon-shell.service" in contents
+    assert "app-caparazon@autostart.service" not in contents
 
 
 def test_installer_registers_the_updater() -> None:

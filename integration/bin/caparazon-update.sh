@@ -42,6 +42,9 @@ case $? in
 esac
 export CAPARAZON_CERROJO=9
 
+# Cambios locales: veto. Actualizar con ellos puede romper la shell
+# (parches manuales que luego chocan con lo traído); la shell sugiere
+# reescribirlos antes (stash o checkout) y el botón queda en pausa.
 if [ -n "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
     echo "cambios locales sin commit; no se toca nada"
     exit 2
@@ -60,22 +63,21 @@ fi
 
 # La shell es de su servicio: matarla para lanzar otra desde aquí la dejaría en
 # la unidad de este script, y systemd se la llevaría al acabar.
-service=caparazon-shell.service
-if systemctl --user cat "$service" >/dev/null 2>&1; then
+if systemctl --user cat caparazon-shell.service >/dev/null 2>&1; then
     # Los reinicios a propósito no cuentan para el límite de arranques.
-    systemctl --user reset-failed "$service" 2>/dev/null
-    if grep -q "/$service" "${CAPARAZON_CGROUP:-/proc/self/cgroup}" 2>/dev/null; then
+    systemctl --user reset-failed caparazon-shell.service 2>/dev/null
+    if grep -q "/caparazon-shell.service" "${CAPARAZON_CGROUP:-/proc/self/cgroup}" 2>/dev/null; then
         # Sin systemd-run este script vive dentro del servicio y se va con él:
         # se deja encargado, y si falla responde el OnFailure= de la unidad.
         echo "reinicio de la shell encargado a systemd"
-        systemctl --user --no-block restart "$service"
+        systemctl --user --no-block restart caparazon-shell.service
         exit
     fi
-    systemctl --user restart "$service"
+    systemctl --user restart caparazon-shell.service
     for _ in 1 2 3 4 5; do
         sleep 1
-        if ! systemctl --user is-active --quiet "$service"; then
-            echo "la shell no arranca: systemctl --user status $service"
+        if ! systemctl --user is-active --quiet caparazon-shell.service; then
+            echo "la shell no arranca: systemctl --user status caparazon-shell.service"
             panels="${XDG_DATA_HOME:-$HOME/.local/share}/caparazon/backup/paneles/paneles.py"
             [ ! -f "$panels" ] || python3 -B "$panels" asegurar
             exit 5
@@ -85,11 +87,7 @@ if systemctl --user cat "$service" >/dev/null 2>&1; then
     exit 0
 fi
 
-if systemctl --user restart app-caparazon@autostart.service 2>/dev/null; then
-    echo "shell reiniciada por systemd"
-    exit 0
-fi
-
+# Sólo para instalaciones sin servicio: con él habría dos quickshell a la vez.
 if [ -n "$shell" ]; then
     pkill -f "quickshell -p $shell" 2>/dev/null
     sleep 0.5

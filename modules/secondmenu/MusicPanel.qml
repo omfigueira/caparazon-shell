@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Effects
 import "../profile"
 import "../../theme"
+import "../../components"
 import "../icons"
 import "../music"
 import "../music/ArtUrls.js" as ArtUrls
@@ -401,13 +402,16 @@ Item {
             : active ? Theme.m3Primary
             : Theme.text
 
-        Rectangle {
+        GlassCard {
             anchors.fill: parent
             radius: width / 2
-            color: btn.filled ? Theme.m3Primary
-                : (hover.hovered && btn.available ? Theme.chipHover
-                    : (btn.subtleBackground ? Theme.chip : "transparent"))
+            visible: btn.filled || (hover.hovered && btn.available)
+                || btn.subtleBackground
             opacity: btn.filled && !btn.available ? 0.4 : 1
+            fill: btn.subtleBackground ? Theme.chip : Theme.chipHover
+            active: btn.filled
+            hovered: hover.hovered && btn.available
+            bevel: 5
         }
 
         Canvas {
@@ -1038,8 +1042,14 @@ Item {
             radius: 24
             // Misma transparencia que las tarjetas sobre el héroe de Ajustes
             // rápidos, un poco más ligera: deja respirar el fondo ambiental.
-            color: Qt.alpha(Theme.chip, 0.72)
+            color: "transparent"
             visible: !root.compact
+
+            GlassCard {
+                anchors.fill: parent
+                radius: controlsCard.radius
+                fill: Qt.alpha(Theme.chip, 0.72)
+            }
 
             Row {
                 id: controlsRow

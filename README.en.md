@@ -105,12 +105,13 @@ A second panel with tabs (click on the clock or shortcut) that includes:
   history.
 - **Music**: cover art, title, artist and controls for the active MPRIS player;
   player switching with the wheel; compact mode with vinyl and live audio
-  spectrum; background visualizer (bars, waves or solid bars) in the bottom
-  quarter of the primary monitor.
+  spectrum.
+- **Design** (*Diseño*): desktop background visualizer (bars, waves or solid
+  bars), with an option to show it on secondary monitors or not.
 - **System monitor**: historical CPU/RAM/GPU/swap/network graphs, temperature
   and CPU model.
 - **Caparazón Shell Configs**: interface scale, color styles, bar and dock
-  positions, music options, updates and more.
+  shape and positions, updates and more.
 - **Quick settings**: Wi-Fi, Bluetooth, audio devices, external monitor
   brightness, night light, screenshots, screen recording, power profile,
   profile card with weather and quote of the day, "do not disturb" and "keep
@@ -122,8 +123,11 @@ A second panel with tabs (click on the clock or shortcut) that includes:
   [matugen](https://github.com/WillPower3309/matugen) and the
   [`accent-theme`](https://github.com/ezku100/accent-theme) engine, and reloads
   live.
-- Five ready-to-use color styles: **Material**, **OLED**, **Perla** (light),
-  **Ghost** and **Mamba Negra**; switch them live from Configs.
+- Six ready-to-use color styles: **Material**, **OLED**, **Perla** (light),
+  **Ghost**, **Mamba Negra** and **Liquid Glass**; switch them live from Configs.
+- Four bar and dock shapes that combine with any color: **Caparazón** (the
+  original silhouette) and **Cápsula** (rounded rectangle, attached to the edge
+  or floating), both with or without the accent border.
 - Coherent icon tinting based on each style's surface.
 
 ### Notifications and sound
@@ -219,7 +223,7 @@ Caparazón Shell has **two implementations** inside the same project:
 | Caparazón Shell for KDE Plasma | KWin (Plasma 6, Wayland) | **Primary** |
 | Caparazón Shell for Niri | niri ≥ 26.04 | **Alpha** (in development) |
 
-Reference distributions (APT base):
+Reference distributions:
 
 | Distribution | Base | KDE Plasma | Niri |
 | --- | --- | --- | --- |
@@ -229,9 +233,17 @@ Reference distributions (APT base):
 | Other Debian Sid with Plasma 6 | Debian Sid | Potentially compatible | Potentially compatible |
 | [Kubuntu 26.10](https://kubuntu.org/) | Ubuntu 26.10 | Tested | Tested |
 | Other Ubuntu 26.10 with Plasma 6 | Ubuntu 26.10 | Potentially compatible | Potentially compatible |
+| [CachyOS](https://cachyos.org/) (KDE edition) | Arch | In testing | Potentially compatible |
+| [Fedora KDE](https://fedoraproject.org/kde/) 44 | Fedora 44 | In testing (virtual machine) | Untested |
 
 - **Tested**: the shell installs and runs on that base as documented in this
   README.
+- **In testing**: it has its own guide and already installs, but verification
+  is not complete. Users run CachyOS (section
+  [7.5](#75-prepare-the-base-cachyos-arch-and-derivatives)) and report; the X11
+  app bugs, now fixed, came from there. Fedora has been tested in a virtual
+  machine; its guide is only available
+  [in Spanish](README.md#79-fedora-plasma-6).
 - **Potentially compatible**: meets the requirements (Qt 6, Quickshell 0.3+,
   Plasma 6 or niri 26.04) but has not been verified firsthand.
 
@@ -339,6 +351,10 @@ community):
   (`matugen`; on Debian Testing `quickshell` is already in the official
   repositories). On PikaOS they are in its own repositories.
 - **Ubuntu 26.10 / Kubuntu 26.10**: PPA `ppa:duxlabs/dux-repo`.
+- **CachyOS / Arch**: none needed — `quickshell` and `matugen` are in the
+  official repositories (extra).
+- **Fedora**: COPR `duxlabs/dux-repo` for `quickshell` only, and `matugen` 4
+  separately; follow the [Spanish guide](README.md#79-fedora-plasma-6).
 
 Screen recording uses **GPU Screen Recorder** from Flathub
 (`com.dec05eba.gpu_screen_recorder`).
@@ -452,7 +468,54 @@ Notes:
   `universe` is not used by the shell.
 - `kde-spectacle` ships with Kubuntu; add it if your installation is minimal.
 
-### 7.5 Install Caparazón Shell
+### 7.5 Prepare the base: CachyOS (Arch and derivatives)
+
+**In testing**: CachyOS ships Quickshell and Matugen in its official
+repositories (extra), so the installation is as direct as on the APT bases.
+User reports arrive from here (the XAUTHORITY fix for X11 apps was born from
+them), but the base is not yet verified firsthand.
+
+The Dux Labs repository is not needed: `quickshell` and `matugen` are in
+extra.
+
+```bash
+# 1) Flathub (screen recording)
+sudo pacman -S --needed flatpak
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+# 2) Everything Caparazón Shell needs on CachyOS
+sudo pacman -S --needed \
+  quickshell qt6-declarative \
+  dbus glib2 wl-clipboard \
+  python python-dateutil python-gobject \
+  matugen inotify-tools util-linux git curl \
+  xdg-utils xdg-user-dirs procps-ng \
+  ddcutil cava mpv \
+  networkmanager bluez pipewire pipewire-pulse wireplumber \
+  noto-fonts noto-fonts-cjk
+
+# 3) Screen recorder (Flatpak)
+flatpak install -y flathub com.dec05eba.gpu_screen_recorder
+```
+
+Notes:
+
+- The KDE edition of CachyOS already ships Plasma: `qdbus6`, `kscreen-doctor`,
+  `kreadconfig6`/`kwriteconfig6`, `kbuildsycoca6`, `spectacle` and the KDE
+  portal come with the desktop.
+- On a minimal installation without Plasma, add the KDE tools and the portal:
+  `sudo pacman -S --needed kconfig kservice kscreen libkscreen qt6-tools dbus
+  glib2 spectacle xdg-desktop-portal-kde` (`kconfig` provides
+  `kreadconfig6`/`kwriteconfig6`, `kservice` provides `kbuildsycoca6`,
+  `kscreen`/`libkscreen` provide `kscreen-doctor` and `qt6-tools` provides
+  `qdbus6`).
+- Do not install `power-profiles-daemon` on Plasma: the profile is handled by
+  powerdevil, same as on the other distros. It is only needed on niri (see
+  [section 10](#10-caparazón-shell-for-niri--alpha)).
+- For the niri session, add `playerctl`, `wlsunset` and
+  `power-profiles-daemon`.
+
+### 7.6 Install Caparazón Shell
 
 With the requirements ready, installation is a single command:
 
@@ -464,8 +527,11 @@ cd caparazon-shell
 
 **What the installer does**:
 
-1. Checks `quickshell` and `python3-dateutil`; if missing, prints the exact
-   `apt` command.
+1. Before touching anything, checks `quickshell` ≥ 0.3, `python3-dateutil` and,
+   on Plasma, `matugen` ≥ 4 and the remaining theme dependencies. If something
+   is missing, it says how to get it and exits without changes. If `ddcutil`
+   (external monitor brightness over DDC/CI) is missing it only warns and
+   continues. It then backs up the originals of what it will modify.
 2. Copies the shell to `~/.config/quickshell/caparazon` (reuses the existing
    copy if startup already points to it).
 3. Installs the `caparazon-shell.service` user service, which starts with the
@@ -479,11 +545,13 @@ cd caparazon-shell
    Plasma's launcher to `Alt+F1`). On niri the shortcuts live in the `binds`
    block.
 6. Clones the [`accent-theme`](https://github.com/ezku100/accent-theme) engine,
-   registers the templates for the five styles, generates the palettes and
-   validates that no token is missing. On niri this is skipped and the shell
-   uses its fallback palette.
+   at a reviewed commit, registers the templates for the six styles, generates
+   the palettes and validates that no token is missing. The engine only changes
+   Caparazón's colors unless you use `--tema-apps`. On niri this is skipped and
+   the shell uses its fallback palette.
 7. Asks before copying the niri dotfile (only if
-   `~/.config/niri/config.kdl` does not exist). On Plasma answer `n`.
+   `~/.config/niri/config.kdl` does not exist). On Plasma without niri it is
+   not offered.
 8. Installs the automatic updater (`~/.config/caparazon/update.conf`).
 
 Options:
@@ -492,12 +560,22 @@ Options:
 ./install.sh                # installs (asks before copying the niri dotfile)
 ./install.sh -y             # installs without asking (accepts the niri dotfile)
 CAPARAZON_ASSUME_YES=1 ./install.sh   # equivalent, non-interactive
-./install.sh desinstalar    # removes everything it installed
+./install.sh --simular      # lists what would change, without writing anything
+./install.sh --tema-apps    # also themes GTK, Konsole, Kate, Brave, OBS…
+./install.sh --solo-caparazon         # back to the default
+./install.sh --con-panel-plasma instalar   # installs without removing the Plasma panels
+./install.sh desinstalar    # removes what it installed and restores what was there
+./install.sh desinstalar --purgar     # also deletes your shell settings
 ./install.sh help           # help
 ```
 
 Variables: `CAPARAZON_COMPOSITOR=kde|niri` forces session detection;
-`ACCENT_THEME_REPO` and `ACCENT_THEME_SOURCE` point to another theme engine.
+`ACCENT_THEME_REPO` and `ACCENT_THEME_SOURCE` point to another theme engine, and
+`ACCENT_THEME_REF` to another commit; `MATUGEN` sets which `matugen` to use.
+
+On Plasma the installer saves and removes the Plasma panels, which compete with
+the dock for the same edge, and restarts plasmashell to do so. `desinstalar`
+brings them back; `--con-panel-plasma` keeps them.
 
 To try it immediately:
 
@@ -508,7 +586,7 @@ quickshell -p ~/.config/quickshell/caparazon
 On the next login it starts on its own. If you installed with Plasma already
 open, restart KWin (or the session) so it picks up the global shortcut.
 
-### 7.6 Manual global shortcut on KDE
+### 7.7 Manual global shortcut on KDE
 
 The installer creates
 `~/.local/share/applications/net.local.quickshell-2.desktop` and writes the
@@ -538,7 +616,7 @@ The command the shortcut launches (useful for testing or creating the
 quickshell -p ~/.config/quickshell/caparazon ipc call menu toggle
 ```
 
-### 7.7 Troubleshooting
+### 7.8 Troubleshooting
 
 - **The shell does not appear after restarting.** Run the repair script from
   the clone; it fixes launcher permissions, rewrites the service pointing to
@@ -581,7 +659,7 @@ readable JSON in `~/.config/caparazon/`:
 | `dock.json` | Pinned dock (`dockPinned`) and pinned apps |
 | `hidden-apps.json` | Apps hidden from the menu (`Ctrl+H` shows them) |
 | `tray.json` | Collapsed or expanded tray |
-| `style.json` | Active color style (Material, OLED, Perla, Ghost, Mamba Negra) |
+| `style.json` | Active color style (Material, OLED, Perla, Ghost, Mamba Negra, Liquid Glass) |
 | `scale.env` | Interface scale (`QT_SCALE_FACTOR`, chosen with the scale selector) |
 | `sound.json` | Event sounds switch and notification volume |
 | `calendar.json` | Connected Google calendars (iCal addresses; permissions 600) |
@@ -614,7 +692,10 @@ as an `EnvironmentFile`. If the file is missing, it starts at scale 1.
 
 - The palette is generated by the `accent-theme` engine from KDE's accent
   color; the shell only reads `~/.cache/caparazon/colors.json` (live reload).
-- Five styles switchable live in Configs → *Appearance*.
+- Six styles switchable live in Configs → *Appearance*.
+- The bar and dock shape is chosen in Configs → *Shell*. With the Cápsula
+  shapes, each piece can attach to the edge or float at 5, 10 or 15 px (Configs
+  → *Barra y dock*).
 - Engine status: `~/.local/bin/accent-theme doctor`.
 - On niri, icon and cursor themes are changed from Configs
   (`caparazon-wm icon-theme --set Papirus`, `caparazon-wm cursor-theme --set …`);
@@ -651,10 +732,13 @@ last seen items. Read-only: it does not create or edit events.
   (`xesam:url`).
 - The wheel switches players; compact mode (⛶ button) leaves the large cover
   with vinyl and the `cava` spectrum.
-- **Configs → Music** selects the background visualizer (or turns it off):
+- **Design** (*Diseño*) selects the background visualizer (or turns it off):
   **bars**, **waves** or **solid** rise from the bottom edge and fill the
-  bottom quarter of the primary screen across its full width, over the
-  wallpaper and behind the bar, dock and windows. The solid style uses thin,
+  bottom quarter of each monitor (primary and secondary) across its full width,
+  over the wallpaper and behind the bar, dock and windows. A switch limits it
+  to the primary monitor. The compact visualizer (vinyl or cassette) has
+  no selector: it is the `visualizer` key (`vinyl` or `retro`) in
+  `music-panel.json`. The solid style uses thin,
   closely packed opaque bars with the compact mode gradient; each bar uses
   its own spectrum band and moves independently, grows upward only with no
   visible rounding at the bottom edge. They disappear entirely on pause or
@@ -671,8 +755,8 @@ The shell updates itself:
 - Clicking it opens Configs → **Update now**, which pulls the changes, runs
   `install.sh` and restarts the shell in a transient unit (`caparazon-update`).
 - **Check for updates** queries immediately and shows the result in the row.
-- If the clone has uncommitted local changes, the button is grayed out. Each
-  attempt is logged in `~/.cache/caparazon/update.log`.
+- If the clone has uncommitted local changes, the button is grayed out and
+  the row names the files blocking the update. Each attempt is logged in `~/.cache/caparazon/update.log`.
 
 Manually:
 
@@ -688,9 +772,13 @@ To uninstall:
 ./install.sh desinstalar
 ```
 
-Removes the installed copy, the systemd service, the binaries in
-`~/.local/bin`, the KWin script, the global shortcut and the theme engine
-registration. It does not touch your configuration or the niri dotfile.
+Removes the installed copy, the systemd services, the binaries in
+`~/.local/bin`, the KWin script, the global shortcut, the theme engine and the
+cache (including the clipboard history), and restores the files that were there.
+It keeps the niri dotfile and your settings in `~/.config/caparazon`; `--purgar`
+also deletes the settings, unless they existed before installing. Only what is
+recorded in the backup is touched: without one (installations from earlier
+versions) nothing is deleted and possible leftovers are listed.
 
 ## 10. Caparazón Shell for Niri — Alpha
 

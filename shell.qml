@@ -29,25 +29,171 @@ ShellRoot {
         id: musicSettingsStore
     }
 
-    // Visualizador de audio de fondo: la ventana sólo existe mientras está
-    // activado en Configs > Música. Se coloca sobre el wallpaper y detrás de
-    // barra, dock y ventanas, y se funde cuando no hay reproducción.
-    Component {
-        id: desktopVisualizerComponent
+    // Visualizador de audio de fondo: una ventana por monitor mientras está
+    // activado en Configs > Diseño. Por defecto se crea en todos los monitores
+    // (principal y secundarios); si el usuario apaga la opción de monitores
+    // secundarios, sólo vive en el principal. Cada una se coloca sobre el
+    // wallpaper de su pantalla y detrás de barra, dock y ventanas, y se funde
+    // cuando no hay reproducción.
+    readonly property var desktopVisualizerScreens: {
+        if (!musicSettingsStore.loaded || !musicSettingsStore.desktopVisualizer)
+            return [];
+        if (musicSettingsStore.desktopVisualizerSecondary)
+            return Quickshell.screens;
+        const primary = ShellLayout.primaryScreen;
+        return primary !== null ? [primary] : [];
+    }
 
-        DesktopVisualizer {
-            enabled: musicSettingsStore.desktopVisualizer
-            visualizerStyle: musicSettingsStore.desktopVisualizerStyle
-            screen: ShellLayout.primaryScreen
+    // Segundo visualizador de fondo: mismas reglas que el primero pero con
+    // estado propio (estilo, posición, altura, apariencia y pantallas), así
+    // pueden sonar a la vez en bordes distintos.
+    readonly property var desktopVisualizer2Screens: {
+        if (!musicSettingsStore.loaded || !musicSettingsStore.desktopVisualizer2)
+            return [];
+        if (musicSettingsStore.desktopVisualizer2Secondary)
+            return Quickshell.screens;
+        const primary = ShellLayout.primaryScreen;
+        return primary !== null ? [primary] : [];
+    }
+
+    Variants {
+        model: shellRoot.desktopVisualizer2Screens
+        delegate: DesktopVisualizer {
+            enabled: musicSettingsStore.desktopVisualizer2
+            visualizerStyle: musicSettingsStore.desktopVisualizer2Style
+            visualizerPosition: musicSettingsStore.desktopVisualizer2Position
+            visualizerHeight: musicSettingsStore.desktopVisualizer2Height
+            barsCount: musicSettingsStore.desktopVisualizer2BarsCount
+            solidCount: musicSettingsStore.desktopVisualizer2SolidCount
+            ledCount: musicSettingsStore.desktopVisualizer2LedCount
+            segmentsCount: musicSettingsStore.desktopVisualizer2SegmentsCount
+            glassSolidCount: musicSettingsStore.desktopVisualizer2GlassSolidCount
+            glassSegmentsCount: musicSettingsStore.desktopVisualizer2GlassSegmentsCount
+            barsThickness: musicSettingsStore.desktopVisualizer2BarsThickness
+            barsRounding: musicSettingsStore.desktopVisualizer2BarsRounding
+            barsOpacity: musicSettingsStore.desktopVisualizer2BarsOpacity
+            wavesThickness: musicSettingsStore.desktopVisualizer2WavesThickness
+            wavesOpacity: musicSettingsStore.desktopVisualizer2WavesOpacity
+            swellThickness: musicSettingsStore.desktopVisualizer2SwellThickness
+            swellOpacity: musicSettingsStore.desktopVisualizer2SwellOpacity
+            solidThickness: musicSettingsStore.desktopVisualizer2SolidThickness
+            solidRounding: musicSettingsStore.desktopVisualizer2SolidRounding
+            solidOpacity: musicSettingsStore.desktopVisualizer2SolidOpacity
+            segmentsThickness: musicSettingsStore.desktopVisualizer2SegmentsThickness
+            segmentsRounding: musicSettingsStore.desktopVisualizer2SegmentsRounding
+            segmentsOpacity: musicSettingsStore.desktopVisualizer2SegmentsOpacity
+            glassSwellThickness: musicSettingsStore.desktopVisualizer2GlassSwellThickness
+            glassSwellOpacity: musicSettingsStore.desktopVisualizer2GlassSwellOpacity
+            glassSolidThickness: musicSettingsStore.desktopVisualizer2GlassSolidThickness
+            glassSolidRounding: musicSettingsStore.desktopVisualizer2GlassSolidRounding
+            glassSolidOpacity: musicSettingsStore.desktopVisualizer2GlassSolidOpacity
+            glassSegmentsThickness: musicSettingsStore.desktopVisualizer2GlassSegmentsThickness
+            glassSegmentsRounding: musicSettingsStore.desktopVisualizer2GlassSegmentsRounding
+            glassSegmentsOpacity: musicSettingsStore.desktopVisualizer2GlassSegmentsOpacity
+            ledThickness: musicSettingsStore.desktopVisualizer2LedThickness
+            ledRounding: musicSettingsStore.desktopVisualizer2LedRounding
+            ledOpacity: musicSettingsStore.desktopVisualizer2LedOpacity
+            auroraOpacity: musicSettingsStore.desktopVisualizer2AuroraOpacity
+            embersOpacity: musicSettingsStore.desktopVisualizer2EmbersOpacity
+            sparklesOpacity: musicSettingsStore.desktopVisualizer2SparklesOpacity
+            gain: musicSettingsStore.desktopVisualizer2Gain
+            attack: musicSettingsStore.desktopVisualizer2Attack
+            release: musicSettingsStore.desktopVisualizer2Release
+            useCustomColor: musicSettingsStore.desktopVisualizer2UseCustomColor
+            customColor: musicSettingsStore.desktopVisualizer2CustomColor
+            ledRows: musicSettingsStore.desktopVisualizer2LedRows
+            ledPeaks: musicSettingsStore.desktopVisualizer2LedPeaks
+            ledMirror: musicSettingsStore.desktopVisualizer2LedMirror
+            segmentsRows: musicSettingsStore.desktopVisualizer2SegmentsRows
+            segmentsPeaks: musicSettingsStore.desktopVisualizer2SegmentsPeaks
+            segmentsMirror: musicSettingsStore.desktopVisualizer2SegmentsMirror
+            glassSegmentsRows: musicSettingsStore.desktopVisualizer2GlassSegmentsRows
+            glassSegmentsPeaks: musicSettingsStore.desktopVisualizer2GlassSegmentsPeaks
+            glassSegmentsMirror: musicSettingsStore.desktopVisualizer2GlassSegmentsMirror
+            auroraThickness: musicSettingsStore.desktopVisualizer2AuroraThickness
+            auroraRibbons: musicSettingsStore.desktopVisualizer2AuroraRibbons
+            auroraSpeed: musicSettingsStore.desktopVisualizer2AuroraSpeed
+            rainDensity: musicSettingsStore.desktopVisualizer2RainDensity
+            rainSpeed: musicSettingsStore.desktopVisualizer2RainSpeed
+            rainOpacity: musicSettingsStore.desktopVisualizer2RainOpacity
+            scopeThickness: musicSettingsStore.desktopVisualizer2ScopeThickness
+            scopeOpacity: musicSettingsStore.desktopVisualizer2ScopeOpacity
+            lavaScale: musicSettingsStore.desktopVisualizer2LavaScale
+            lavaSpeed: musicSettingsStore.desktopVisualizer2LavaSpeed
+            lavaOpacity: musicSettingsStore.desktopVisualizer2LavaOpacity
+            retrowaveSpeed: musicSettingsStore.desktopVisualizer2RetrowaveSpeed
+            retrowaveOpacity: musicSettingsStore.desktopVisualizer2RetrowaveOpacity
         }
     }
 
-    Loader {
-        id: desktopVisualizerLoader
-        active: musicSettingsStore.loaded
-            && musicSettingsStore.desktopVisualizer
-            && ShellLayout.primaryScreen !== null
-        sourceComponent: desktopVisualizerComponent
+    Variants {
+        model: shellRoot.desktopVisualizerScreens
+        delegate: DesktopVisualizer {
+            enabled: musicSettingsStore.desktopVisualizer
+            visualizerStyle: musicSettingsStore.desktopVisualizerStyle
+            visualizerPosition: musicSettingsStore.desktopVisualizerPosition
+            visualizerHeight: musicSettingsStore.desktopVisualizerHeight
+            barsCount: musicSettingsStore.desktopVisualizerBarsCount
+            solidCount: musicSettingsStore.desktopVisualizerSolidCount
+            ledCount: musicSettingsStore.desktopVisualizerLedCount
+            segmentsCount: musicSettingsStore.desktopVisualizerSegmentsCount
+            glassSolidCount: musicSettingsStore.desktopVisualizerGlassSolidCount
+            glassSegmentsCount: musicSettingsStore.desktopVisualizerGlassSegmentsCount
+            barsThickness: musicSettingsStore.desktopVisualizerBarsThickness
+            barsRounding: musicSettingsStore.desktopVisualizerBarsRounding
+            barsOpacity: musicSettingsStore.desktopVisualizerBarsOpacity
+            wavesThickness: musicSettingsStore.desktopVisualizerWavesThickness
+            wavesOpacity: musicSettingsStore.desktopVisualizerWavesOpacity
+            swellThickness: musicSettingsStore.desktopVisualizerSwellThickness
+            swellOpacity: musicSettingsStore.desktopVisualizerSwellOpacity
+            solidThickness: musicSettingsStore.desktopVisualizerSolidThickness
+            solidRounding: musicSettingsStore.desktopVisualizerSolidRounding
+            solidOpacity: musicSettingsStore.desktopVisualizerSolidOpacity
+            segmentsThickness: musicSettingsStore.desktopVisualizerSegmentsThickness
+            segmentsRounding: musicSettingsStore.desktopVisualizerSegmentsRounding
+            segmentsOpacity: musicSettingsStore.desktopVisualizerSegmentsOpacity
+            glassSwellThickness: musicSettingsStore.desktopVisualizerGlassSwellThickness
+            glassSwellOpacity: musicSettingsStore.desktopVisualizerGlassSwellOpacity
+            glassSolidThickness: musicSettingsStore.desktopVisualizerGlassSolidThickness
+            glassSolidRounding: musicSettingsStore.desktopVisualizerGlassSolidRounding
+            glassSolidOpacity: musicSettingsStore.desktopVisualizerGlassSolidOpacity
+            glassSegmentsThickness: musicSettingsStore.desktopVisualizerGlassSegmentsThickness
+            glassSegmentsRounding: musicSettingsStore.desktopVisualizerGlassSegmentsRounding
+            glassSegmentsOpacity: musicSettingsStore.desktopVisualizerGlassSegmentsOpacity
+            ledThickness: musicSettingsStore.desktopVisualizerLedThickness
+            ledRounding: musicSettingsStore.desktopVisualizerLedRounding
+            ledOpacity: musicSettingsStore.desktopVisualizerLedOpacity
+            auroraOpacity: musicSettingsStore.desktopVisualizerAuroraOpacity
+            embersOpacity: musicSettingsStore.desktopVisualizerEmbersOpacity
+            sparklesOpacity: musicSettingsStore.desktopVisualizerSparklesOpacity
+            gain: musicSettingsStore.desktopVisualizerGain
+            attack: musicSettingsStore.desktopVisualizerAttack
+            release: musicSettingsStore.desktopVisualizerRelease
+            useCustomColor: musicSettingsStore.desktopVisualizerUseCustomColor
+            customColor: musicSettingsStore.desktopVisualizerCustomColor
+            ledRows: musicSettingsStore.desktopVisualizerLedRows
+            ledPeaks: musicSettingsStore.desktopVisualizerLedPeaks
+            ledMirror: musicSettingsStore.desktopVisualizerLedMirror
+            segmentsRows: musicSettingsStore.desktopVisualizerSegmentsRows
+            segmentsPeaks: musicSettingsStore.desktopVisualizerSegmentsPeaks
+            segmentsMirror: musicSettingsStore.desktopVisualizerSegmentsMirror
+            glassSegmentsRows: musicSettingsStore.desktopVisualizerGlassSegmentsRows
+            glassSegmentsPeaks: musicSettingsStore.desktopVisualizerGlassSegmentsPeaks
+            glassSegmentsMirror: musicSettingsStore.desktopVisualizerGlassSegmentsMirror
+            auroraThickness: musicSettingsStore.desktopVisualizerAuroraThickness
+            auroraRibbons: musicSettingsStore.desktopVisualizerAuroraRibbons
+            auroraSpeed: musicSettingsStore.desktopVisualizerAuroraSpeed
+            rainDensity: musicSettingsStore.desktopVisualizerRainDensity
+            rainSpeed: musicSettingsStore.desktopVisualizerRainSpeed
+            rainOpacity: musicSettingsStore.desktopVisualizerRainOpacity
+            scopeThickness: musicSettingsStore.desktopVisualizerScopeThickness
+            scopeOpacity: musicSettingsStore.desktopVisualizerScopeOpacity
+            lavaScale: musicSettingsStore.desktopVisualizerLavaScale
+            lavaSpeed: musicSettingsStore.desktopVisualizerLavaSpeed
+            lavaOpacity: musicSettingsStore.desktopVisualizerLavaOpacity
+            retrowaveSpeed: musicSettingsStore.desktopVisualizerRetrowaveSpeed
+            retrowaveOpacity: musicSettingsStore.desktopVisualizerRetrowaveOpacity
+        }
     }
 
     // Arranca (si hace falta) el puente KWin que publica escritorios ocupados.
@@ -516,8 +662,8 @@ ShellRoot {
         model: Quickshell.screens
         delegate: Bar {
             shown: ShellLayout.barShownFor(modelData)
-            position: ShellLayout.barPosition
-            anchored: ShellLayout.barAnchored
+            position: ShellLayout.effectiveBarPosition
+            anchored: ShellLayout.effectiveBarAnchored
             workspacesService: workspacesSvc
             powerMenuState: shellRoot.powerMenuState
             appMenuState: shellRoot.appMenuState
@@ -542,7 +688,7 @@ ShellRoot {
         model: ShellLayout.dockScreens
         delegate: Dock {
             screen: modelData
-            position: ShellLayout.dockPosition
+            position: ShellLayout.effectiveDockPosition
             activeAppId: activeWindowService.appId
             windowAppIds: activeWindowService.windowAppIds
             trayMenuState: shellRoot.trayMenuState

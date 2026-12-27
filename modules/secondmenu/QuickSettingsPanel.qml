@@ -11,6 +11,7 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import "../profile"
 import "../../theme"
+import "../../components"
 import "../icons"
 import "../icons/BarIcons.js" as BarIcons
 import "../music"
@@ -109,6 +110,41 @@ Item {
     ]
 
     readonly property var dailyPhrase: Phrases.phraseFor(clock.date)
+
+    // La cita se pinta a 14 px por defecto. Si con ese tamaño no cabe en su
+    // hueco (muchas líneas o una frase larga), se reduce sólo lo necesario
+    // para que quepa; si cabe, conserva los 14 px actuales.
+    readonly property real phraseQuoteDefaultSize: 14
+    readonly property real phraseQuoteMinSize: 9
+    property real phraseQuotePixelSize: phraseQuoteDefaultSize
+
+    function fitPhraseQuote() {
+        const measure = phraseQuoteMeasure;
+        const slot = phraseQuoteSlot;
+        if (!measure || !slot)
+            return;
+        const availableWidth = slot.width;
+        const availableHeight = slot.height;
+        if (availableWidth <= 0 || availableHeight <= 0) {
+            if (root.phraseQuotePixelSize !== root.phraseQuoteDefaultSize)
+                root.phraseQuotePixelSize = root.phraseQuoteDefaultSize;
+            return;
+        }
+        measure.width = availableWidth;
+        let chosen = root.phraseQuoteMinSize;
+        for (let size = root.phraseQuoteDefaultSize;
+                size >= root.phraseQuoteMinSize; size -= 0.25) {
+            measure.font.pixelSize = size;
+            if (measure.implicitHeight <= availableHeight
+                    && !measure.truncated) {
+                chosen = size;
+                break;
+            }
+        }
+        measure.font.pixelSize = chosen;
+        if (root.phraseQuotePixelSize !== chosen)
+            root.phraseQuotePixelSize = chosen;
+    }
 
     function metricRingText(metric) {
         const rounded = Math.round(Number(metric.value) || 0);
@@ -1172,9 +1208,21 @@ Item {
         y: menu.above ? -menu.height - 6 : parent.height + 6
         height: holder.childrenRect.height + 16
         radius: Theme.radius + 4
-        color: menu.fill
-        border.width: 1
-        border.color: Theme.m3Outline
+        color: "transparent"
+
+        GlassCard {
+            anchors.fill: parent
+            radius: menu.radius
+            fill: menu.fill
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: menu.radius
+            color: "transparent"
+            border.width: 1
+            border.color: Theme.m3Outline
+        }
 
         // Se traga los clics para que no lleguen a lo que hay debajo.
         MouseArea {
@@ -1483,20 +1531,12 @@ Item {
                             width: parent.width
                             height: 96
 
-                            Rectangle {
+                            GlassCard {
                                 id: insightBackground
                                 anchors.fill: parent
                                 radius: Theme.radius
-                                color: insightHover.hovered
-                                    ? Qt.alpha(Theme.chipHover, 0.94)
-                                    : Qt.alpha(Theme.chip, 0.86)
-
-                                Behavior on color {
-                                    ColorAnimation {
-                                        duration: Theme.durFast
-                                        easing.type: Easing.OutCubic
-                                    }
-                                }
+                                fill: Qt.alpha(Theme.chip, 0.86)
+                                hovered: insightHover.hovered
                             }
 
                             // Vista de calendario: semana actual, lunes a domingo.
@@ -1772,20 +1812,12 @@ Item {
                             width: parent.width
                             height: 124
 
-                            Rectangle {
+                            GlassCard {
                                 id: phraseBackground
                                 anchors.fill: parent
                                 radius: Theme.radius
-                                color: phraseHover.hovered
-                                    ? Qt.alpha(Theme.chipHover, 0.94)
-                                    : Qt.alpha(Theme.chip, 0.86)
-
-                                Behavior on color {
-                                    ColorAnimation {
-                                        duration: Theme.durFast
-                                        easing.type: Easing.OutCubic
-                                    }
-                                }
+                                fill: Qt.alpha(Theme.chip, 0.86)
+                                hovered: phraseHover.hovered
                             }
 
                             // El fondo alterna la tarjeta; se declara antes de
@@ -1852,23 +1884,46 @@ Item {
                                     }
 
                                     Item {
+                                        id: phraseQuoteSlot
                                         width: parent.width
                                         height: 58
 
+                                        onWidthChanged: root.fitPhraseQuote()
+                                        onHeightChanged: root.fitPhraseQuote()
+                                        Component.onCompleted: root.fitPhraseQuote()
+
+                                        // Medidor invisible con el mismo
+                                        // ancho, fuente y ajuste que la cita:
+                                        // sirve para saber si cabe a 14 px.
+                                        Text {
+                                            id: phraseQuoteMeasure
+                                            visible: false
+                                            text: "«" + root.dailyPhrase.quote + "»"
+                                            font.family: Theme.fontUI
+                                            font.weight: Font.Medium
+                                            font.pixelSize: root.phraseQuoteDefaultSize
+                                            lineHeight: 1.0
+                                            wrapMode: Text.WordWrap
+                                            maximumLineCount: 4
+                                            elide: Text.ElideRight
+                                            onTextChanged: root.fitPhraseQuote()
+                                        }
+
                                         Text {
                                             id: phraseQuote
-                                            anchors.centerIn: parent
-                                            width: parent.width
+                                            anchors.fill: parent
                                             horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
                                             text: "«" + root.dailyPhrase.quote + "»"
                                             color: Theme.text
                                             font.family: Theme.fontUI
-                                            font.pixelSize: 14
+                                            font.pixelSize: root.phraseQuotePixelSize
                                             font.weight: Font.Medium
                                             lineHeight: 1.0
                                             wrapMode: Text.WordWrap
                                             maximumLineCount: 4
                                             elide: Text.ElideRight
+                                            clip: true
                                         }
                                     }
 
@@ -2092,7 +2147,7 @@ Item {
                         anchors.margins: 12
                         height: 36
 
-                        Rectangle {
+                        GlassCard {
                             id: recordPill
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
@@ -2101,21 +2156,11 @@ Item {
                             radius: 15
                             enabled: root.recordAvailable
                             opacity: root.recordAvailable ? 1 : 0.5
-
-                            color: root.recording
-                                ? (recordHover.hovered
-                                    ? Qt.alpha(Theme.m3ErrorContainer, 0.96)
-                                    : Qt.alpha(Theme.m3ErrorContainer, 0.88))
-                                : (recordHover.hovered
-                                    ? Qt.alpha(Theme.chipHover, 0.94)
-                                    : Qt.alpha(Theme.chip, 0.86))
-
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: Theme.durFast
-                                    easing.type: Easing.OutCubic
-                                }
-                            }
+                            bevel: 6
+                            fill: root.recording
+                                ? Qt.alpha(Theme.m3ErrorContainer, 0.88)
+                                : Qt.alpha(Theme.chip, 0.86)
+                            hovered: recordHover.hovered
 
                             HoverHandler {
                                 id: recordHover
@@ -2618,10 +2663,11 @@ Item {
                             Layout.fillHeight: true
                             Layout.minimumHeight: 56
                             iconSource: IconResolver.firstOf([
-                                "applets-screenshooter", "camera-photo"
+                                "audio-waveform", "waveform", "audio-x-generic"
                             ])
-                            title: "Captura"
-                            onActivated: root.takeScreenshot()
+                            title: "Modo Marea"
+                            active: ShellLayout.mareaOn
+                            onActivated: ShellLayout.toggleMarea()
                         }
 
                         QuickMiniTile {

@@ -65,23 +65,27 @@ ACCENT_THEME_DESCRIPTOR_OLED="$REPO/integration/theme/accent-theme-oled.toml"
 ACCENT_THEME_DESCRIPTOR_PERLA="$REPO/integration/theme/accent-theme-perla.toml"
 ACCENT_THEME_DESCRIPTOR_GHOST="$REPO/integration/theme/accent-theme-ghost.toml"
 ACCENT_THEME_DESCRIPTOR_MAMBA_NEGRA="$REPO/integration/theme/accent-theme-mamba-negra.toml"
+ACCENT_THEME_DESCRIPTOR_LIQUID_GLASS="$REPO/integration/theme/accent-theme-liquid-glass.toml"
 ACCENT_THEME_TOKENS="$REPO/integration/theme/required-tokens.txt"
 ACCENT_THEME_TEMPLATE_DIR="$CONFIG_HOME/accent-theme/templates/caparazon-shell"
 ACCENT_THEME_TEMPLATE_DIR_OLED="$CONFIG_HOME/accent-theme/templates/caparazon-shell-oled"
 ACCENT_THEME_TEMPLATE_DIR_PERLA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-perla"
 ACCENT_THEME_TEMPLATE_DIR_GHOST="$CONFIG_HOME/accent-theme/templates/caparazon-shell-ghost"
 ACCENT_THEME_TEMPLATE_DIR_MAMBA_NEGRA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-mamba-negra"
+ACCENT_THEME_TEMPLATE_DIR_LIQUID_GLASS="$CONFIG_HOME/accent-theme/templates/caparazon-shell-liquid-glass"
 ACCENT_THEME_INSTALLED_DESCRIPTOR="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_OLED="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-oled.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_PERLA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-perla.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_GHOST="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-ghost.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_MAMBA_NEGRA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-mamba-negra.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_LIQUID_GLASS="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-liquid-glass.toml"
 ACCENT_THEME_PALETTES=(
     "$HOME/.cache/caparazon/colors.json"
     "$HOME/.cache/caparazon/colors-oled.json"
     "$HOME/.cache/caparazon/colors-perla.json"
     "$HOME/.cache/caparazon/colors-ghost.json"
     "$HOME/.cache/caparazon/colors-mamba-negra.json"
+    "$HOME/.cache/caparazon/colors-liquid-glass.json"
 )
 # Dependencias que hacen falta en cualquier compositor.
 REQUIRED_THEME_DEPENDENCIES=(matugen python3 inotifywait flock git)
@@ -292,7 +296,9 @@ quickshell_problem() {
             "un 'dnf upgrade' posterior tambien subiria matugen a la version 4 y" \
             "romperia lo que dependa de la 3."
     else
-        problem "$1" "En PikaOS: sudo apt install quickshell"
+        problem "$1" \
+            "En PikaOS/Debian/Ubuntu: sudo apt install quickshell" \
+            "En CachyOS/Arch: sudo pacman -S quickshell"
     fi
 }
 
@@ -309,6 +315,21 @@ require_quickshell() {
     if [ -z "$version" ] || ! version_at_least "$version" "$MIN_QUICKSHELL"; then
         quickshell_problem \
             "hace falta quickshell $MIN_QUICKSHELL o posterior (hay: ${version:-version desconocida})."
+    fi
+}
+
+# El brillo de monitores externos (DDC/CI) lo cambia caparazon-wm con ddcutil.
+# No es bloqueante: sin el la shell arranca, pero ese brillo no responde.
+require_brightness_dependencies() {
+    if command -v ddcutil >/dev/null 2>&1; then
+        return 0
+    fi
+    echo "AVISO: falta ddcutil; el brillo de monitores externos (DDC/CI) no funcionara."
+    if is_fedora; then
+        echo "       $(install_hint ddcutil)"
+    else
+        echo "       En PikaOS/Debian/Ubuntu: sudo apt install ddcutil"
+        echo "       En CachyOS/Arch: sudo pacman -S ddcutil"
     fi
 }
 
@@ -419,6 +440,7 @@ require_separate_repository() {
 # Todo lo que puede impedir la instalacion se mira antes de tocar el disco.
 preflight() {
     require_quickshell
+    require_brightness_dependencies
     require_calendar_dependencies
     if is_kde_session; then
         require_theme_dependencies "${REQUIRED_THEME_DEPENDENCIES[@]}" \
@@ -959,6 +981,8 @@ register_caparazon_theme() {
         --descriptor "$ACCENT_THEME_DESCRIPTOR_GHOST"
     suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-mamba-negra \
         --descriptor "$ACCENT_THEME_DESCRIPTOR_MAMBA_NEGRA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-liquid-glass \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_LIQUID_GLASS"
     register_app_templates
     suelto "$ACCENT_THEME_BIN" generate
 }
@@ -1141,11 +1165,13 @@ list_theme_targets() {
         "$ACCENT_THEME_INSTALLED_DESCRIPTOR_PERLA" \
         "$ACCENT_THEME_INSTALLED_DESCRIPTOR_GHOST" \
         "$ACCENT_THEME_INSTALLED_DESCRIPTOR_MAMBA_NEGRA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_LIQUID_GLASS" \
         "$ACCENT_THEME_TEMPLATE_DIR" \
         "$ACCENT_THEME_TEMPLATE_DIR_OLED" \
         "$ACCENT_THEME_TEMPLATE_DIR_PERLA" \
         "$ACCENT_THEME_TEMPLATE_DIR_GHOST" \
-        "$ACCENT_THEME_TEMPLATE_DIR_MAMBA_NEGRA"
+        "$ACCENT_THEME_TEMPLATE_DIR_MAMBA_NEGRA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_LIQUID_GLASS"
     target cache "$CONFIG_HOME/accent-theme/matugen.toml" "$CACHE_HOME/accent-theme"
     # Las instalaciones antiguas registraban siempre todas las aplicaciones.
     if [ "$(theme_scope)" = "apps" ] || previous_install; then

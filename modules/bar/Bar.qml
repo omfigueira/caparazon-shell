@@ -8,6 +8,7 @@ import "../../theme"
 import "../../components"
 import "../appmenu"
 import "../secondmenu"
+import "../music"
 import "BarSmartHide.js" as BarSmartHide
 
 // Caparazón — barra superior.
@@ -91,14 +92,31 @@ PanelWindow {
     }
 
     // Barra FLOTANTE: no abarca todo el ancho. Márgenes laterales simétricos
-    // => queda centrada y pegada al borde elegido (de ahí "nace").
-    readonly property int sideMargin: Math.round(((screen ? screen.width : 1920) * (1 - Theme.barWidthFrac)) / 2)
+    // => queda centrada y pegada al borde elegido (de ahí "nace"). El ancho
+    // lo da ShellLayout.effectiveBarWidth (0.88 normal; 1.0 en Modo Marea).
+    readonly property int sideMargin: Math.round(((screen ? screen.width : 1920) * (1 - ShellLayout.effectiveBarWidth)) / 2)
+    // Modo Marea: barra a todo el ancho y fondo transparente para que se vea
+    // el visualizador que va detrás.
+    readonly property bool marea: ShellLayout.mareaActive
+    // Estilo Cápsula: rectángulo redondeado común con el dock. El modo
+    // Marea conserva su barra de fondo transparente (sin cápsula visible).
+    readonly property bool capsule: ShellLayout.shellCapsule && !bar.marea
+    // Aire respecto al filo cuando la cápsula flota; 0 si está pegada. La
+    // distancia la elige el usuario (5, 10 o 15 px) por elemento.
+    readonly property int capsuleGap: bar.capsule
+        && !ShellLayout.barAttachedToEdge ? ShellLayout.barFloatingGap : 0
 
     // Aire de los extremos en la barra horizontal: el labio del trazo deja
     // la pared visible radiusTop px dentro del frame y el aire de la sombra
     // suma shadowPad; sin descontarlos el lanzador y el botón de apagado
     // quedaban a 2 px del filo.
-    readonly property int edgeMargin: Theme.shadowPad + Theme.radiusTop + Theme.padH
+    // En Cápsula no hay labio cóncavo: las esquinas son convexas y los
+    // módulos, centrados en alto, no las rozan. Arrastrar ahí la
+    // compensación del labio dejaba el contenido demasiado adentro, así
+    // que el inset solo vive en los estilos Caparazón.
+    readonly property int edgeInset: bar.capsule ? 0 : Theme.radiusTop
+    readonly property int edgeMargin: Theme.shadowPad
+        + bar.edgeInset + Theme.padH
 
     // Borde al que se pega: "top" (por defecto), "bottom", "left" o "right".
     // Todo lo que mira al borde (forma, sombra, entrada) se espeja. En los
@@ -120,6 +138,7 @@ PanelWindow {
         BarSmartHide.stateFor(bar.anchored, bar.pointerOnBar)
     readonly property bool wantsReveal:
         bar.shown && (bar.anchored || bar.smartState === "revealed")
+            && !ShellLayout.mareaSwitching
 
     readonly property bool atBottom: bar.position === "bottom"
     readonly property bool atLeft: bar.position === "left"
@@ -143,8 +162,12 @@ PanelWindow {
     margins {
         top: 0
         bottom: 0
-        left: bar.atLeft ? 0 : bar.sideMargin - Theme.shadowPad
-        right: bar.atRight ? 0 : bar.sideMargin - Theme.shadowPad
+        left: bar.vertical
+            ? (bar.atLeft ? 0 : bar.sideMargin - Theme.shadowPad)
+            : (bar.marea ? 0 : bar.sideMargin - Theme.shadowPad)
+        right: bar.vertical
+            ? (bar.atRight ? 0 : bar.sideMargin - Theme.shadowPad)
+            : (bar.marea ? 0 : bar.sideMargin - Theme.shadowPad)
     }
 
     // Acabado SÓLIDO tipo Material 3 (sin blur ni borde): superficie opaca.
@@ -154,14 +177,20 @@ PanelWindow {
     // Horizontal: 40 px de alto más el aire de la sombra. Vertical: 40 px de
     // ancho (mismo grosor) y todo el alto del monitor.
     implicitWidth: bar.vertical
-        ? Theme.barHeight + Theme.shadowPad
+        ? Theme.barHeight + Theme.shadowPad + bar.capsuleGap
         : (screen ? screen.width : 0)
+    // En Modo Marea la ventana crece hasta el alto máximo del visualizador
+    // (1.5 veces la barra) para que la onda quepa; la franja reservada a las
+    // ventanas sigue siendo sólo la barra (exclusiveZone).
     implicitHeight: bar.vertical
         ? (screen ? screen.height : 0)
-        : Theme.barHeight + Theme.shadowPad
+        : (bar.marea ? Math.round(Theme.barHeight * 1.5)
+            : Theme.barHeight + Theme.shadowPad + bar.capsuleGap)
     // Dinámica y oculta no reserva franja: las ventanas llegan al borde.
+    // Con la cápsula flotante anclada se reserva también su aire.
     exclusiveZone: bar.shown
         ? BarSmartHide.exclusiveZone(bar.anchored, Theme.barHeight)
+            + (bar.anchored ? bar.capsuleGap : 0)
         : 0
     color: "transparent"
 
@@ -176,14 +205,15 @@ PanelWindow {
         readonly property var rect: BarSmartHide.maskRect(bar.smartState, {
             position: bar.position,
             surfaceWidth: bar.vertical
-                ? Theme.barHeight + Theme.shadowPad
+                ? Theme.barHeight + Theme.shadowPad + bar.capsuleGap
                 : (bar.screen ? bar.screen.width : bar.width),
             surfaceHeight: bar.vertical
                 ? (bar.screen ? bar.screen.height : bar.height)
-                : Theme.barHeight + Theme.shadowPad,
+                : Theme.barHeight + Theme.shadowPad + bar.capsuleGap,
             barThickness: Theme.barHeight,
             shadowPad: Theme.shadowPad,
-            hotEdge: Theme.barHotEdge
+            hotEdge: Theme.barHotEdge,
+            floatGap: bar.capsuleGap
         })
         x: rect.x
         y: rect.y
@@ -233,12 +263,49 @@ PanelWindow {
         }
     }
 
+    // Modo Marea: visualizador de onda rellena como fondo de la barra. El
+    // Loader sólo existe mientras el modo está activo; al salir se desvanece
+    // durante el repliegue de la barra antes de destruirse.
+    Loader {
+        id: mareaVisualizer
+        anchors {
+            top: parent.top
+            left: parent.left
+            right: parent.right
+        }
+        height: Math.round(Theme.barHeight * 1.5)
+        active: bar.marea && bar.shown
+        opacity: (bar.marea
+            && !(ShellLayout.mareaSwitching && !ShellLayout.pendingMareaActive))
+            ? 1 : 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Theme.dur
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        sourceComponent: Component {
+            MareaVisualizer {
+                anchors.fill: parent
+                effect: ShellLayout.mareaEffect
+            }
+        }
+    }
+
     Item {
         id: frame
         // Horizontal: ocupa el ancho y crece en alto desde el filo. Vertical:
         // ocupa todo el alto y crece en ancho desde el filo lateral.
-        x: bar.vertical ? (bar.atLeft ? 0 : parent.width - width) : 0
-        y: bar.vertical ? 0 : (bar.atBottom ? parent.height - height : 0)
+        x: bar.vertical
+            ? (bar.atLeft ? bar.capsuleGap : parent.width - bar.capsuleGap - width)
+            : 0
+        y: bar.vertical
+            ? 0
+            : (bar.atBottom
+                ? parent.height - bar.capsuleGap - height
+                : bar.capsuleGap)
         width: bar.vertical
             ? bar.reveal * (Theme.barHeight + Theme.shadowPad)
             : parent.width
@@ -284,14 +351,17 @@ PanelWindow {
         component GlassPath: ShapePath {
             readonly property int rt: Theme.radiusTop
             readonly property int rb: Theme.radius
+            readonly property int rc: Theme.capsuleRadius
+            readonly property bool capsule: ShellLayout.shellCapsule
             // Largo a lo largo del filo y grosor hacia dentro. Los da la
             // instancia: dentro del componente `parent` no resuelve al Shape.
             required property real len
             required property real thick
 
-            // El trazado se dibuja siempre con el filo arriba (y = 0) y
-            // el labio cóncavo. Llevarlo a cada borde es mapear los
-            // puntos: abajo e izquierda son espejos (invierten el sentido
+            // El trazado se dibuja siempre con el filo arriba (y = 0): los
+            // estilos Caparazón llevan el labio cóncavo y las Cápsula son un
+            // rectángulo redondeado común. Llevarlo a cada borde es mapear
+            // los puntos: abajo e izquierda son espejos (invierten el sentido
             // de los arcos); derecha es un giro que lo conserva.
             function px(x, y) {
                 if (bar.atLeft)
@@ -314,70 +384,78 @@ PanelWindow {
                     ? PathArc.Counterclockwise : PathArc.Clockwise;
             }
 
-            startX: px(0, 0)
-            startY: py(0, 0)
+            startX: px(capsule ? rc : 0, 0)
+            startY: py(capsule ? rc : 0, 0)
 
             // borde pegado al filo de la pantalla
             PathLine {
-                x: px(len, 0)
-                y: py(len, 0)
+                x: px(capsule ? len - rc : len, 0)
+                y: py(capsule ? len - rc : len, 0)
             }
 
-            // primera esquina del filo: se vacía hacia dentro
+            // primera esquina del filo: en Caparazón se vacía hacia dentro;
+            // en Cápsula es una esquina redondeada convexa.
             PathArc {
-                x: px(len - rt, rt)
-                y: py(len - rt, rt)
-                radiusX: rt
-                radiusY: rt
-                direction: inverse(PathArc.Counterclockwise)
+                x: px(capsule ? len : len - rt, capsule ? rc : rt)
+                y: py(capsule ? len : len - rt, capsule ? rc : rt)
+                radiusX: capsule ? rc : rt
+                radiusY: capsule ? rc : rt
+                direction: inverse(capsule
+                    ? PathArc.Clockwise : PathArc.Counterclockwise)
                 useLargeArc: false
             }
 
             // lado opuesto al filo (derecho)
             PathLine {
-                x: px(len - rt, thick - rb)
-                y: py(len - rt, thick - rb)
+                x: px(capsule ? len : len - rt,
+                    capsule ? thick - rc : thick - rb)
+                y: py(capsule ? len : len - rt,
+                    capsule ? thick - rc : thick - rb)
             }
 
             // esquina opuesta al filo: convexa
             PathArc {
-                x: px(len - rt - rb, thick)
-                y: py(len - rt - rb, thick)
-                radiusX: rb
-                radiusY: rb
+                x: px(capsule ? len - rc : len - rt - rb, thick)
+                y: py(capsule ? len - rc : len - rt - rb, thick)
+                radiusX: capsule ? rc : rb
+                radiusY: capsule ? rc : rb
                 direction: inverse(PathArc.Clockwise)
                 useLargeArc: false
             }
 
             // borde opuesto a la pantalla
             PathLine {
-                x: px(rt + rb, thick)
-                y: py(rt + rb, thick)
+                x: px(capsule ? rc : rt + rb, thick)
+                y: py(capsule ? rc : rt + rb, thick)
             }
 
             // segunda esquina convexa
             PathArc {
-                x: px(rt, thick - rb)
-                y: py(rt, thick - rb)
-                radiusX: rb
-                radiusY: rb
+                x: px(capsule ? 0 : rt,
+                    capsule ? thick - rc : thick - rb)
+                y: py(capsule ? 0 : rt,
+                    capsule ? thick - rc : thick - rb)
+                radiusX: capsule ? rc : rb
+                radiusY: capsule ? rc : rb
                 direction: inverse(PathArc.Clockwise)
                 useLargeArc: false
             }
 
             // lado opuesto al filo (izquierdo)
             PathLine {
-                x: px(rt, rt)
-                y: py(rt, rt)
+                x: px(capsule ? 0 : rt, capsule ? rc : rt)
+                y: py(capsule ? 0 : rt, capsule ? rc : rt)
             }
 
-            // segunda esquina del filo: se vacía hacia dentro
+            // segunda esquina del filo: en Caparazón se vacía hacia dentro;
+            // en Cápsula cierra el rectángulo redondeado.
             PathArc {
-                x: px(0, 0)
-                y: py(0, 0)
-                radiusX: rt
-                radiusY: rt
-                direction: inverse(PathArc.Counterclockwise)
+                x: px(capsule ? rc : 0, 0)
+                y: py(capsule ? rc : 0, 0)
+                radiusX: capsule ? rc : rt
+                radiusY: capsule ? rc : rt
+                direction: inverse(capsule
+                    ? PathArc.Clockwise : PathArc.Counterclockwise)
                 useLargeArc: false
             }
         }
@@ -386,29 +464,49 @@ PanelWindow {
         // (blurMax 32 y el desenfoque activo). Con el desenfoque apagado el
         // efecto dejaba su búfer de textura sin inicializar y al
         // reposicionar la barra aparecían bandas de color al final.
-        MultiEffect {
+        //
+        // Un MultiEffect que referencia la silueta comparte su textura y la
+        // encoge (shadowScale): en Liquid Glass no hay sombra (dejaba un
+        // halo oscuro alrededor) y el Loader ni siquiera instancia el efecto.
+        Loader {
             id: elevation
-            source: glass
+            active: !Theme.liquidGlass
             x: glass.x
             y: glass.y
             width: glass.width
             height: glass.height
+            // En Modo Marea no hay superficie ni sombra: el fondo se funde.
+            opacity: bar.marea ? 0 : 1
 
-            blurMax: 32
-            shadowEnabled: true
-            shadowColor: Theme.shadowColor
-            shadowOpacity: Theme.shadowOpacity
-            shadowBlur: Theme.shadowBlur
-            // La sombra cae hacia dentro de la pantalla: hacia abajo cuando
-            // la barra está arriba, hacia arriba cuando está abajo y hacia el
-            // interior cuando está en un lateral.
-            shadowHorizontalOffset: bar.atLeft
-                ? Theme.shadowOffsetY
-                : (bar.atRight ? -Theme.shadowOffsetY : 0)
-            shadowVerticalOffset: bar.vertical
-                ? 0
-                : (bar.atBottom ? -Theme.shadowOffsetY : Theme.shadowOffsetY)
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.dur
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            sourceComponent: Component {
+                MultiEffect {
+                    anchors.fill: parent
+                    source: glass
+                    blurMax: 32
+                    shadowEnabled: true
+                    shadowColor: Theme.shadowColor
+                    shadowOpacity: Theme.shadowOpacity
+                    shadowBlur: Theme.shadowBlur
+                    // La sombra cae hacia dentro de la pantalla: hacia abajo
+                    // cuando la barra está arriba, hacia arriba cuando está
+                    // abajo y hacia el interior cuando está en un lateral.
+                    shadowHorizontalOffset: bar.atLeft
+                        ? Theme.shadowOffsetY
+                        : (bar.atRight ? -Theme.shadowOffsetY : 0)
+                    shadowVerticalOffset: bar.vertical
+                        ? 0
+                        : (bar.atBottom ? -Theme.shadowOffsetY : Theme.shadowOffsetY)
+                }
+            }
         }
+
 
         Shape {
             id: glass
@@ -421,18 +519,40 @@ PanelWindow {
             // Horizontal: ocupa el ancho y deja el aire de la sombra a los
             // lados. Vertical: ocupa el alto completo y deja ese aire hacia
             // dentro de la pantalla.
-            x: bar.vertical ? (bar.atLeft ? 0 : parent.width - width) : Theme.shadowPad
+            x: bar.vertical
+                ? (bar.atLeft ? 0 : parent.width - width)
+                : (bar.marea ? 0 : Theme.shadowPad)
             y: bar.vertical ? 0 : (bar.atBottom ? parent.height - height : 0)
-            width: bar.vertical ? Theme.barHeight : parent.width - 2 * Theme.shadowPad
+            width: bar.vertical
+                ? Theme.barHeight
+                : (bar.marea ? parent.width : parent.width - 2 * Theme.shadowPad)
             height: bar.vertical ? parent.height : Theme.barHeight
+            // El fondo de la barra desaparece en Modo Marea con fundido.
+            opacity: bar.marea ? 0 : 1
+            // En Liquid Glass la propia capa pinta el cristal, sin sombra
+            // exterior que asome alrededor.
+            layer.enabled: Theme.liquidGlass
+            layer.effect: LiquidGlass {
+                uW: glass.width
+                uH: glass.height
+            }
 
-            // Sin borde: la silueta la define el contraste de la
-            // superficie contra el fondo (estilo Material 3).
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.dur
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            // El estilo "borde" añade el filo de énfasis a la silueta actual
+            // sin tocar radios ni trayectoria; "liso" la deja sin borde.
             GlassPath {
                 len: glass.pathLen
                 thick: glass.pathThick
-                strokeWidth: 0
-                strokeColor: "transparent"
+                strokeWidth: ShellLayout.shellAccentBorder
+                    ? Theme.shellOutlineWidth : 0
+                strokeColor: ShellLayout.shellAccentBorder
+                    ? Theme.m3Primary : "transparent"
                 // Superficie Material 3 sólida (token surfaceContainer).
                 fillColor: Theme.surface
             }
@@ -639,7 +759,7 @@ PanelWindow {
                             visible: bar.vertical
                             width: Theme.barHeight
                             anchors {
-                                top: parent.top; topMargin: Theme.padH + Theme.radiusTop
+                                top: parent.top; topMargin: Theme.padH + bar.edgeInset
                                 horizontalCenter: barCenter.horizontalCenter
                             }
                             spacing: 14
@@ -721,7 +841,7 @@ PanelWindow {
                             visible: bar.vertical
                             width: Theme.barHeight
                             anchors {
-                                bottom: parent.bottom; bottomMargin: Theme.padH + Theme.radiusTop
+                                bottom: parent.bottom; bottomMargin: Theme.padH + bar.edgeInset
                                 horizontalCenter: barCenter.horizontalCenter
                             }
                             spacing: 4

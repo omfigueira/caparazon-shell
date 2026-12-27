@@ -3,7 +3,6 @@ import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
 import "../../theme"
-import "../music"
 
 /*
   Configs de Caparazón Shell — tablero de apariencia, disposición y escala.
@@ -16,12 +15,14 @@ import "../music"
 
   Se conservan todas las funciones del panel anterior:
 
-  - las cinco paletas se generan con accent-theme y el acento de KDE;
+  - las seis paletas se generan con accent-theme y el acento de KDE;
     Material usa los roles oscuros tal cual, OLED parte de ellos y sube la
     saturación, Perla usa los roles claros, Ghost parte de Perla con
-    superficies blancas puras pero con los acentos de OLED, y Mamba Negra
-    parte de OLED sin el boost de saturación. El panel sólo cambia ThemeStyle; MatugenPalette lee la
-    paleta elegida y el resto de la interfaz se repinta sola.
+    superficies blancas puras pero con los acentos de OLED, Mamba Negra
+    parte de OLED sin el boost de saturación y Liquid Glass toma los roles
+    del wallpaper para teñir su cristal. El panel sólo cambia ThemeStyle;
+    MatugenPalette lee la paleta elegida y el resto de la interfaz se
+    repinta sola.
 
   - el modo del dock (dinámico o anclado) vive en la clave "dockPinned" de
     dock.json, el mismo archivo que lee el dock; se parchea con python3 para
@@ -51,51 +52,54 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
 
-    // Preferencia compartida con MusicPanel y el visualizador de fondo (la
-    // instancia vive en shell.qml).
-    property var musicSettings: null
-
-    readonly property string currentVisualizer: musicSettings
-        ? musicSettings.visualizer
-        : "vinyl"
-
-    readonly property string currentDesktopVisualizerMode: musicSettings
-        ? musicSettings.desktopVisualizerMode
-        : "off"
-
-    readonly property var visualizerRows: [
+    // Formas de la shell. Los dos estilos de siempre pasan a llamarse
+    // Caparazón y conservan su silueta (con o sin filo de énfasis); los dos
+    // nuevos, Cápsula, usan un rectángulo redondeado común para barra y
+    // dock. Cualquiera se combina con la paleta de color activa.
+    readonly property var shellStyleRows: [
         {
-            key: "vinyl",
-            label: "Vinilo",
-            note: "Disco girando con la carátula, como hasta ahora."
+            key: "borde",
+            label: "Caparazón Borde",
+            shape: "caparazon",
+            bordered: true
         },
         {
-            key: "retro",
-            label: "Cassette",
-            note: "Cassette con carretes y cinta; se muestra en modo compacto."
+            key: "liso",
+            label: "Caparazón Liso",
+            shape: "caparazon",
+            bordered: false
+        },
+        {
+            key: "capsula-borde",
+            label: "Cápsula Borde",
+            shape: "capsula",
+            bordered: true
+        },
+        {
+            key: "capsula-liso",
+            label: "Cápsula Liso",
+            shape: "capsula",
+            bordered: false
         }
     ]
 
-    readonly property var desktopVisualizerRows: [
+    // Distancias (px) que la cápsula suelta del filo puede elegir; las
+    // ofrece ShellLayout.floatingGapOptions y valida al guardar.
+    readonly property var floatingGapRows: ShellLayout.floatingGapOptions.map(
+        function (gap) {
+            return { key: String(gap), label: String(gap) };
+        })
+
+    readonly property var tintRows: [
         {
-            key: "off",
-            label: "Quitar",
-            note: "Apaga el visualizador de fondo."
+            key: "dock",
+            label: "Dock",
+            iconKind: "dock"
         },
         {
-            key: "bars",
-            label: "Barras",
-            note: "Barras verticales desde el borde inferior."
-        },
-        {
-            key: "waves",
-            label: "Ondas",
-            note: "Onda suave rellena desde el borde inferior."
-        },
-        {
-            key: "solid",
-            label: "Sólidas",
-            note: "Barras redondeadas y opacas como el modo compacto."
+            key: "menu",
+            label: "Menú",
+            iconKind: "apps"
         }
     ]
 
@@ -124,6 +128,11 @@ Flickable {
             key: "mamba-negra",
             label: "Mamba Negra",
             note: "Negro OLED con el acento saturado de Perla."
+        },
+        {
+            key: "liquid-glass",
+            label: "Liquid Glass",
+            note: "Cristal líquido con los colores del wallpaper."
         }
     ]
 
@@ -139,6 +148,8 @@ Flickable {
             list.push("ghost");
         if (mambaNegraFile.loaded)
             list.push("mamba-negra");
+        if (liquidGlassFile.loaded)
+            list.push("liquid-glass");
         return list;
     }
 
@@ -149,6 +160,7 @@ Flickable {
     property bool perlaFailed: false
     property bool ghostFailed: false
     property bool mambaNegraFailed: false
+    property bool liquidGlassFailed: false
 
     readonly property bool palettesSettled:
         (materialFile.loaded || root.materialFailed)
@@ -156,6 +168,7 @@ Flickable {
             && (perlaFile.loaded || root.perlaFailed)
             && (ghostFile.loaded || root.ghostFailed)
             && (mambaNegraFile.loaded || root.mambaNegraFailed)
+            && (liquidGlassFile.loaded || root.liquidGlassFailed)
 
     // La tarjeta de cada estilo enseña las muestras de su propia paleta. Se
     // resuelve con una función para que el Repeater no se reconstruya cada
@@ -169,10 +182,12 @@ Flickable {
             return ghostAdapter;
         if (key === "mamba-negra")
             return mambaNegraAdapter;
+        if (key === "liquid-glass")
+            return liquidGlassAdapter;
         return materialAdapter;
     }
 
-    // El regreso a Material sólo puede decidirse cuando las cinco paletas
+    // El regreso a Material sólo puede decidirse cuando las seis paletas
     // están resueltas: durante la carga una paleta ausente se ve igual que
     // una pendiente y pisaría el estilo guardado al abrir el panel.
     function reconcileActiveStyle() {
@@ -229,7 +244,9 @@ Flickable {
         {
             key: "top",
             label: "Arriba",
-            note: "Espejado: se oculta hacia arriba y el borde caliente es el superior."
+            note: "Espejado: se oculta hacia arriba y el borde caliente es el superior.",
+            // En Modo Marea el borde superior es de la barra.
+            disabled: ShellLayout.mareaActive
         },
         {
             key: "bottom",
@@ -265,7 +282,9 @@ Flickable {
         {
             key: "dynamic",
             label: "Dinámica",
-            note: "Se oculta y sale al acercar el ratón al borde."
+            note: "Se oculta y sale al acercar el ratón al borde.",
+            // En Modo Marea la barra va siempre anclada arriba.
+            disabled: ShellLayout.mareaActive
         },
         {
             key: "anchored",
@@ -469,8 +488,20 @@ Flickable {
             return "Buscando actualizaciones…";
         if (UpdateStatus.state === "updating")
             return "Actualizando y reiniciando la shell…";
-        if (UpdateStatus.dirty)
-            return "Tienes cambios locales: actualiza a mano.";
+        if (UpdateStatus.dirty) {
+            // El actualizador no toca un repo con cambios locales: la
+            // sugerencia es reescribirlos (guardarlos o descartarlos)
+            // antes de actualizar — hacerlo con ellos puede romper la
+            // shell. Los archivos se nombran (basename) para que el
+            // usuario identifique qué parche local bloquea.
+            const files = UpdateStatus.dirtyFiles.map(function (f) {
+                return f.split("/").pop();
+            }).join(", ");
+            if (files.length === 0)
+                return "Tienes cambios locales: reescríbelos antes de actualizar.";
+            return "Cambios locales: " + files +
+                ". Reescríbelos antes de actualizar: puede romper la shell.";
+        }
         if (UpdateStatus.state === "available")
             return UpdateStatus.pendingText;
         if (UpdateStatus.state === "offline")
@@ -496,11 +527,10 @@ Flickable {
     readonly property real layoutHeight: Math.max(190,
         root.height - root.appearanceHeight - root.dashboardGap)
     readonly property real scaleHeight: Math.max(138, root.height * 0.33)
-    // Música cede un poco de alto y Shell pide más: acoge ahora el
-    // interruptor de sonidos de eventos.
-    readonly property real musicHeight: Math.max(134, root.height * 0.32)
-    readonly property real shellHeight: Math.max(148,
-        root.height - root.scaleHeight - root.musicHeight - 2 * root.dashboardGap)
+    // Sin la tarjeta Música, Shell se queda con todo el alto restante de la
+    // columna derecha: estilos, tintes, actualización y sonidos.
+    readonly property real shellHeight: Math.max(224,
+        root.height - root.scaleHeight - root.dashboardGap)
 
     // Qué elemento se está configurando en la tarjeta Barra y dock: "bar" o
     // "dock". El selector del encabezado alterna entre ambos.
@@ -640,8 +670,9 @@ Flickable {
                 GridLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    columns: 5
+                    columns: 3
                     columnSpacing: 6
+                    rowSpacing: 6
 
                     Repeater {
                         model: root.styleRows
@@ -744,129 +775,6 @@ Flickable {
                                     ThemeStyle.setAutoStyle(false);
                                     ThemeStyle.setStyle(row.modelData.key);
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            ConfigCard {
-                id: musicCard
-
-                x: root.rightColumnX
-                y: root.scaleHeight + root.dashboardGap
-                width: root.rightColumnWidth
-                height: root.musicHeight
-                title: "Música"
-                subtitle: "Compacto: "
-                    + root.labelFor(root.visualizerRows, root.currentVisualizer).toLowerCase()
-                    + " · Fondo: "
-                    + root.labelFor(root.desktopVisualizerRows,
-                        root.currentDesktopVisualizerMode).toLowerCase()
-                iconKind: "music"
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 4
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 30
-                        spacing: 8
-
-                        Repeater {
-                            model: root.visualizerRows
-
-                            delegate: Rectangle {
-                                id: musicOption
-
-                                required property var modelData
-
-                                readonly property bool current:
-                                    root.currentVisualizer === musicOption.modelData.key
-
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                radius: 14
-                                // chipHover como los extras de niri configs: la
-                                // tarjeta ya es chip, un chip igual no se ve.
-                                color: musicOption.current
-                                    ? Theme.m3Primary
-                                    : Theme.chipHover
-
-                                Behavior on color {
-                                    ColorAnimation { duration: Theme.durFast }
-                                }
-
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 2
-
-                                    ConfigIcon {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 15
-                                        height: 15
-                                        kind: musicOption.modelData.key === "retro"
-                                            ? "cassette"
-                                            : "vinyl"
-                                        color: musicOption.current
-                                            ? Theme.m3OnPrimary
-                                            : Theme.text
-                                    }
-
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: musicOption.modelData.label
-                                        color: musicOption.current
-                                            ? Theme.m3OnPrimary
-                                            : Theme.text
-                                        font.family: Theme.fontUI
-                                        font.pixelSize: 11
-                                        font.weight: musicOption.current
-                                            ? Font.DemiBold
-                                            : Font.Normal
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (root.musicSettings)
-                                            root.musicSettings.setVisualizer(musicOption.modelData.key);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Visualizador de fondo a pantalla completa. Un solo
-                    // selector de tres estados: quitarlo o elegir barras/ondas.
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 24
-                        spacing: 6
-
-                        Text {
-                            Layout.preferredWidth: 40
-                            text: "Fondo"
-                            color: Theme.textDim
-                            font.family: Theme.fontUI
-                            font.pixelSize: 10
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideRight
-                        }
-
-                        SegmentedChoice {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 24
-                            compact: true
-                            options: root.desktopVisualizerRows
-                            value: root.currentDesktopVisualizerMode
-                            onPicked: (key) => {
-                                if (root.musicSettings)
-                                    root.musicSettings.setDesktopVisualizerMode(key);
                             }
                         }
                     }
@@ -1008,7 +916,7 @@ Flickable {
                             options: root.configuring === "bar"
                                 ? root.barModeRows : root.dockModeRows
                             value: root.configuring === "bar"
-                                ? (ShellLayout.barAnchored ? "anchored" : "dynamic")
+                                ? (ShellLayout.effectiveBarAnchored ? "anchored" : "dynamic")
                                 : (root.dockAnchored ? "anchored" : "dynamic")
                             onPicked: (key) => {
                                 if (root.configuring === "bar")
@@ -1030,13 +938,77 @@ Flickable {
                             options: root.configuring === "bar"
                                 ? root.barPositionRows : root.dockPositionRows
                             value: root.configuring === "bar"
-                                ? ShellLayout.barPosition : ShellLayout.dockPosition
+                                ? ShellLayout.barPosition : ShellLayout.effectiveDockPosition
                             onPicked: (key) => {
                                 if (root.configuring === "bar")
                                     ShellLayout.setBarPosition(key);
                                 else
                                     ShellLayout.setDockPosition(key);
                             }
+                        }
+
+                        // Cápsula: cada pieza decide si se pega al filo o
+                        // flota respecto a él, y con cuánto aire (5, 10 o
+                        // 15 px). Sólo aplica a los estilos Cápsula;
+                        // Caparazón siempre nace del filo. El selector de
+                        // aire comparte fila con el toggle y sólo aparece
+                        // al soltar la pieza del filo: la columna de
+                        // controles es estrecha y no debe crecer en alto.
+                        RowLayout {
+                            id: attachRow
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 28
+                            spacing: 6
+                            visible: ShellLayout.shellCapsule
+
+                            readonly property bool attached: root.configuring === "bar"
+                                ? ShellLayout.barAttachedToEdge
+                                : ShellLayout.dockAttachedToEdge
+
+                            CompactToggle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 28
+                                label: attachRow.attached ? "Pegada al borde" : "Pegada"
+                                value: attachRow.attached
+                                onToggled: {
+                                    if (root.configuring === "bar")
+                                        ShellLayout.setBarAttachedToEdge(!ShellLayout.barAttachedToEdge);
+                                    else
+                                        ShellLayout.setDockAttachedToEdge(!ShellLayout.dockAttachedToEdge);
+                                }
+                            }
+
+                            SegmentedChoice {
+                                compact: true
+                                Layout.preferredWidth: 84
+                                Layout.preferredHeight: 24
+                                visible: !attachRow.attached
+                                options: root.floatingGapRows
+                                value: String(root.configuring === "bar"
+                                    ? ShellLayout.barFloatingGap
+                                    : ShellLayout.dockFloatingGap)
+                                onPicked: (key) => {
+                                    if (root.configuring === "bar")
+                                        ShellLayout.setBarFloatingGap(parseInt(key, 10));
+                                    else
+                                        ShellLayout.setDockFloatingGap(parseInt(key, 10));
+                                }
+                            }
+                        }
+
+                        // Aviso de las restricciones del Modo Marea mientras
+                        // está activo: la barra va anclada arriba y el
+                        // dock no puede ir arriba.
+                        Text {
+                            visible: ShellLayout.mareaActive
+                            text: root.configuring === "bar"
+                                ? "En Modo Marea la barra va anclada arriba: la opción Dinámica está desactivada hasta desactivar el modo."
+                                : "En Modo Marea el dock no puede ir arriba: ese borde es de la barra."
+                            color: Theme.textDim
+                            font.family: Theme.fontUI
+                            font.pixelSize: 10
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
                         }
 
                         RowLayout {
@@ -1087,11 +1059,11 @@ Flickable {
                 id: shellCard
 
                 x: root.rightColumnX
-                y: root.scaleHeight + root.musicHeight + 2 * root.dashboardGap
+                y: root.scaleHeight + root.dashboardGap
                 width: root.rightColumnWidth
                 height: root.shellHeight
                 title: "Shell"
-                subtitle: "Actualización de la shell"
+                subtitle: "Estilo e iconos"
                 glyph: "猫"
 
                 readonly property bool upToDate:
@@ -1103,6 +1075,180 @@ Flickable {
                     && UpdateStatus.repo !== ""
                     && !UpdateStatus.dirty
                     && UpdateStatus.state !== "updating"
+
+                Text {
+                    text: "Forma"
+                    color: Theme.textDim
+                    font.family: Theme.fontUI
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 5
+                    rowSpacing: 5
+
+                    Repeater {
+                        model: root.shellStyleRows
+
+                        delegate: Rectangle {
+                            id: shellStyleChip
+
+                            required property var modelData
+
+                            readonly property bool current:
+                                ShellLayout.shellStyle === shellStyleChip.modelData.key
+
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 32
+                            radius: 11
+                            color: shellStyleChip.current
+                                ? Theme.m3Primary
+                                : Theme.chipHover
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.durFast }
+                            }
+
+                            Row {
+                                anchors.fill: parent
+                                anchors.leftMargin: 6
+                                anchors.rightMargin: 6
+                                spacing: 5
+
+                                // Mini shell: distingue la forma Caparazón
+                                // de la Cápsula y marca el filo de los
+                                // estilos con sufijo Borde.
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 18
+                                    height: 14
+                                    radius: shellStyleChip.modelData.shape === "capsula"
+                                        ? 6 : 3
+                                    color: Theme.surface
+                                    border.width: shellStyleChip.modelData.bordered
+                                        ? Theme.shellOutlineWidth : 0
+                                    border.color: Theme.m3Primary
+
+                                    Rectangle {
+                                        x: 3
+                                        y: 3
+                                        width: parent.width - 6
+                                        height: 2
+                                        radius: 1
+                                        color: shellStyleChip.current
+                                            ? Theme.m3OnPrimary : Theme.m3Primary
+                                    }
+
+                                    Rectangle {
+                                        x: 4
+                                        y: parent.height - 6
+                                        width: parent.width - 8
+                                        height: 2
+                                        radius: 1
+                                        color: shellStyleChip.current
+                                            ? Theme.m3OnPrimary : Theme.textDim
+                                    }
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 23
+                                    text: shellStyleChip.modelData.label
+                                    color: shellStyleChip.current
+                                        ? Theme.m3OnPrimary : Theme.text
+                                    font.family: Theme.fontUI
+                                    font.pixelSize: 10
+                                    font.weight: shellStyleChip.current
+                                        ? Font.DemiBold : Font.Normal
+                                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: ShellLayout.setShellStyle(shellStyleChip.modelData.key)
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        text: "Tinte"
+                        color: Theme.textDim
+                        font.family: Theme.fontUI
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                    }
+
+                    Repeater {
+                        model: root.tintRows
+
+                        delegate: Rectangle {
+                            id: tintChip
+
+                            required property var modelData
+
+                            readonly property bool on:
+                                tintChip.modelData.key === "dock"
+                                    ? ShellLayout.dockIconTint
+                                    : ShellLayout.appMenuIconTint
+
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 28
+                            radius: 10
+                            color: tintChip.on ? Theme.m3Primary : Theme.chipHover
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.durFast }
+                            }
+
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                ConfigIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 13
+                                    height: 13
+                                    kind: tintChip.modelData.iconKind
+                                    color: tintChip.on
+                                        ? Theme.m3OnPrimary : Theme.textDim
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: tintChip.modelData.label
+                                    color: tintChip.on ? Theme.m3OnPrimary : Theme.text
+                                    font.family: Theme.fontUI
+                                    font.pixelSize: 10
+                                    font.weight: tintChip.on
+                                        ? Font.DemiBold : Font.Normal
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (tintChip.modelData.key === "dock")
+                                        ShellLayout.setDockIconTint(!ShellLayout.dockIconTint);
+                                    else
+                                        ShellLayout.setAppMenuIconTint(!ShellLayout.appMenuIconTint);
+                                }
+                            }
+                        }
+                    }
+                }
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -1398,6 +1544,29 @@ Flickable {
             property string surfaceContainer: "#211f26"
             property string surfaceContainerHigh: "#2b2930"
             property string primary: "#d0bcff"
+        }
+    }
+
+    FileView {
+        id: liquidGlassFile
+        preload: false
+        blockAllReads: true
+        blockWrites: true
+        Component.onCompleted: data()
+        path: ThemeStyle.palettePathFor("liquid-glass")
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoadFailed: root.liquidGlassFailed = true
+
+        JsonAdapter {
+            id: liquidGlassAdapter
+            property string surface: "#141218"
+            property string surfaceContainer: "#211f26"
+            property string surfaceContainerHigh: "#2b2930"
+            property string primary: "#d0bcff"
+            property string secondary: "#ccc2dc"
+            property string tertiary: "#efb8c8"
         }
     }
 }

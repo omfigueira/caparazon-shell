@@ -38,10 +38,17 @@ def test_the_dashboard_keeps_the_existing_functional_blocks() -> None:
         'title: "Apariencia"',
         'title: "Barra y dock"',
         'title: "Escala"',
-        'title: "Música"',
         'title: "Shell"',
     ):
         assert block in contents
+
+    # La tarjeta Música se retiró por ahora: el visualizador compacto queda
+    # en vinilo por defecto y el de fondo sigue en la categoría Diseño.
+    assert 'title: "Música"' not in contents
+    assert "musicSettings" not in contents
+    assert "visualizerRows" not in contents
+    assert 'label: "Vinilo"' not in contents
+    assert 'label: "Cassette"' not in contents
 
     assert "ShellLayout.setBarOnPrimary" in contents
     assert "ShellLayout.setBarOnSecondary" in contents
@@ -49,7 +56,33 @@ def test_the_dashboard_keeps_the_existing_functional_blocks() -> None:
     assert "ShellLayout.setDockOnSecondary" in contents
     assert "ThemeStyle.setStyle(row.modelData.key)" in contents
     assert "root.setScale(scaleChip.modelData.key)" in contents
-    assert "root.musicSettings.setVisualizer" in contents
+    assert "desktopVisualizer" not in contents
+    assert 'text: "Compacto"' not in contents
+
+    # La tarjeta Shell acoge los estilos y el tinte de iconos con chips
+    # compactos, sin descripciones largas para cada opción nueva.
+    assert "property var shellStyleRows" in contents
+    assert "ShellLayout.setShellStyle(shellStyleChip.modelData.key)" in contents
+    for label in ('label: "Caparazón Borde"', 'label: "Caparazón Liso"',
+                  'label: "Cápsula Borde"', 'label: "Cápsula Liso"',
+                  'label: "Dock"', 'label: "Menú"'):
+        assert label in contents
+    assert "ShellLayout.setDockIconTint(!ShellLayout.dockIconTint)" in contents
+    assert "ShellLayout.setAppMenuIconTint(!ShellLayout.appMenuIconTint)" in contents
+    assert "Theme.shellOutlineWidth" in contents
+    assert 'text: "Tinte"' in contents
+
+
+def test_the_design_category_moves_the_background_visualizer_settings() -> None:
+    design = (SECOND_MENU / "DesignPanel.qml").read_text(encoding="utf-8")
+    panel = PANEL.read_text(encoding="utf-8")
+    menu = (SECOND_MENU / "SecondMenu.qml").read_text(encoding="utf-8")
+
+    assert "root.musicSettings.setDesktopVisualizerMode" in design
+    assert "root.musicSettings.setDesktopVisualizerSecondary" in design
+    assert "setVisualizer" not in design
+    assert 'label: "Diseño"' in menu
+    assert "musicSettings" not in panel
 
 
 def test_the_dashboard_uses_theme_tokens_instead_of_the_proposal_palette() -> None:
@@ -64,9 +97,12 @@ def test_the_dashboard_uses_theme_tokens_instead_of_the_proposal_palette() -> No
 
 
 def test_the_new_components_are_small_and_reusable() -> None:
-    for component in (CARD, ICON, TOGGLE, POSITION, SCALE):
+    # ConfigIcon creció al añadir los iconos de los cuatro estilos nuevos.
+    for component, limit in ((CARD, 12_000), (ICON, 16_000),
+                             (TOGGLE, 12_000), (POSITION, 12_000),
+                             (SCALE, 12_000)):
         assert component.is_file()
-        assert component.stat().st_size < 12_000
+        assert component.stat().st_size < limit
 
     icon = ICON.read_text(encoding="utf-8")
     assert "Canvas" in icon

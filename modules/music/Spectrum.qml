@@ -1,19 +1,22 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
-import QtQuick.Shapes
 import "../../theme"
 import "SpectrumMath.js" as SpectrumMath
 
 /*
-  Espectro de audio del modo compacto de Música.
+  Espectro de audio del modo compacto de Música y base de los estilos de
+  fondo Escamas, Mareas y Núcleo, además del Modo Marea.
 
-  Dibuja las barras que publica el sampler (modules/music/spectrumfeed.py) en
-  ~/.cache/caparazon/waves.json. El suavizado y el degradado del tema están
-  en SpectrumMath.js, que se puede probar con node.
+  La CPU sólo lee waves.json, suaviza los niveles con SpectrumMath y avanza
+  la energía/fase de Modo Marea; todo el dibujo (barras, ondas, sólidas,
+  las siete variantes de Marea y las barras laterales del compacto) lo hace
+  `spectrum.frag` por píxel a partir de una textura de datos de 128 celdas.
+  No queda ningún Shape ni Rectangle de pintura por frame.
 
-  El sampler sólo corre mientras `active` es true: en modo normal no gasta
-  CPU. `playing` decide si las barras muestran el espectro o decaen a cero.
+  El sampler sólo corre mientras `active` es true y el Timer se pausa si el
+  item no está visible. `playing` decide si las barras muestran el espectro
+  o decaen a cero.
 */
 Item {
     id: root
@@ -38,6 +41,22 @@ Item {
     property real barSpacing: 3
     property real barRadius: 2
 
+    // Grosor configurable de las barras: fracción del paso entre barras
+    // (0 = conservar barSpacing/barRadius de siempre). El redondeo va de
+    // 0 (cuadrada) a 1 (cápsula completa).
+    property real barWidthRatio: 0
+    property real barRounding: -1
+    // Altura máxima de las barras (fracción del alto): < 1 deja aire
+    // arriba para que los picos no toquen el borde de la franja.
+    property real barHeightRatio: 1.0
+
+    // Equivalente para las barras sólidas del visualizador de fondo.
+    property real solidWidthRatio: 0.70
+    property real solidRounding: 1.0
+
+    // Altura máxima de la onda (fracción del alto). 0.9 = la de siempre.
+    property real waveAmplitude: 0.9
+
     // Modo onda: una curva suave en vez de barras. Se usa de fondo en la
     // tarjeta de perfil, así que va translúcida.
     property bool waveStyle: false
@@ -51,6 +70,51 @@ Item {
     // opacas y con el degradado del modo compacto, creciendo sólo hacia
     // arriba desde el borde inferior sin redondeo visible en la base.
     property bool solidStyle: false
+
+    // Modo Marea: una ola rellena anclada al borde superior y creciendo
+    // hacia abajo. Sus siete efectos los resuelve el shader.
+    property bool mareaStyle: false
+    // Efecto de la ola de Modo Marea: "ola", "bajamar", "orilla", "halo",
+    // "bicolor", "pulso" o "rompeolas".
+    property string mareaEffect: "ola"
+    property real mareaMinHeight: Theme.barHeight
+    property real mareaMaxHeight: Math.round(Theme.barHeight * 1.5)
+    property color mareaColor: Theme.m3Surface
+    property color mareaEdgeColor: Theme.m3Primary
+    property color mareaTertiaryColor: Theme.m3Tertiary
+    property real mareaEdgeWidth: 2
+    property real mareaGlowWidth: 4
+    property real mareaGlowOpacity: 0.12
+    // Fase y energía suavizadas que animan la ola (las actualiza el timer).
+    property real mareaPhase: 0
+    property real mareaBass: 0
+    property real mareaTreble: 0
+    // Pulso de golpe: sube a 1 con un ataque de graves y decae suave. Lo
+    // usa el efecto "pulso" para ensanchar/iluminar la cresta.
+    property real mareaBeat: 0
+    property double mareaLastTick: 0
+
+    // Mejoras comunes: sensibilidad, ataque/caída y color propio o del tema.
+    property real gain: 1.0
+    property real attack: SpectrumMath.ATTACK
+    property real release: SpectrumMath.RELEASE
+    property bool useCustomColor: false
+    property color customColor: "#ff7a5c"
+
+    VisualizerPalette {
+        id: palette
+        useCustom: root.useCustomColor
+        customColor: root.customColor
+    }
+
+    readonly property int mareaEffectIndex:
+        root.mareaEffect === "bajamar" ? 1
+        : root.mareaEffect === "orilla" ? 2
+        : root.mareaEffect === "halo" ? 3
+        : root.mareaEffect === "bicolor" ? 4
+        : root.mareaEffect === "pulso" ? 5
+        : root.mareaEffect === "rompeolas" ? 6
+        : 0
 
     // Niveles suavizados del último frame, de 0 a 1. Es `list<real>` y no
     // `property var` por el mismo motivo que la lista de bytes: guardado en
@@ -101,9 +165,8 @@ Item {
         blockWrites: true
         Component.onCompleted: data()
         path: Quickshell.env("HOME") + "/.cache/caparazon/waves.json"
-        watchChanges: true
+        watchChanges: false
         printErrors: false
-        onFileChanged: reload()
 
         JsonAdapter {
             id: wavesAdapter
@@ -111,15 +174,28 @@ Item {
         }
     }
 
-    // A 30 fps, como publica el sampler: a 12 el espectro se veía a saltos y
-    // no parecía seguir el ritmo.
+    // A 30 fps como publica el sampler: a 12 el espectro se veía a saltos.
+    // En Modo Marea la ola baja a 20 fps: el movimiento es lento y la fase
+    // se integra igual. Una lectura por tick: el tick recarga él mismo
+    // waves.json. El Timer se pausa si la ventana no se ve.
     Timer {
-        running: root.active
-        interval: 33
+        running: root.active && root.visible
+        interval: root.mareaStyle ? 50 : 33
         repeat: true
-        onTriggered: root.levels = SpectrumMath.nextLevels(
-            wavesAdapter.spec, root.levels, root.playing,
-            root.barCount, SpectrumMath.ATTACK, SpectrumMath.RELEASE)
+        onTriggered: {
+            waves.reload();
+            const next = SpectrumMath.nextLevels(
+                wavesAdapter.spec, root.levels, root.playing,
+                root.barCount, root.attack, root.release);
+            const g = Number(root.gain);
+            if (isFinite(g) && g !== 1.0) {
+                for (let i = 0; i < next.length; ++i)
+                    next[i] = Math.min(1, Math.max(0, next[i] * g));
+            }
+            root.levels = next;
+            if (root.mareaStyle)
+                root.tickMarea();
+        }
     }
 
     // Niveles que se pintan como barras: con detailBars se interpolan los
@@ -131,6 +207,15 @@ Item {
         ? root.detailBars
         : root.barCount
 
+    // Textura de datos de 128 celdas: los niveles que come el shader.
+    readonly property var texLevels: {
+        const src = root.shownLevels;
+        const packed = new Array(128);
+        for (let i = 0; i < 128; ++i)
+            packed[i] = i < src.length ? Number(src[i]) || 0 : 0;
+        return packed;
+    }
+
     // Hay actividad si alguna banda está por encima del suelo. Sin música
     // los niveles caen a cero y la onda desaparece.
     readonly property bool hasActivity: {
@@ -141,229 +226,120 @@ Item {
         return false;
     }
 
-    // La onda: la curva de los niveles, suavizada con Catmull-Rom para que
-    // salga redondeada. Los extremos tocan el borde inferior, de donde nace.
-    readonly property list<point> waveStroke: {
-        const pts = [];
-        if (root.barCount < 2 || wave.width <= 0)
-            return pts;
+    // Energía suavizada de los graves: sube la amplitud de la ola.
+    // Exponente suave para que responda rápido al bajo y gane presencia.
+    readonly property real mareaPulse: Math.min(1,
+        Math.pow(Math.max(0, root.mareaBass), 0.55) * 1.5)
 
-        // Los niveles que falten cuentan como cero.
-        const levels = [];
-        for (let i = 0; i < root.barCount; ++i)
-            levels.push(i < root.levels.length ? root.levels[i] : 0);
+    // Un tick de Marea: calcula la energía de graves (extremo grave del
+    // espectro) y agudos (extremo agudo), las suaviza y avanza la fase.
+    // Los graves suben la amplitud; los agudos aceleran el movimiento.
+    function tickMarea() {
+        const now = Date.now();
+        const dt = root.mareaLastTick > 0
+            ? Math.min(0.1, Math.max(0.008, (now - root.mareaLastTick) / 1000))
+            : 0.033;
+        root.mareaLastTick = now;
 
-        const curve = SpectrumMath.smoothCurve(levels, 6);
-        if (curve.length < 2)
-            return pts;
-
-        const w = wave.width;
-        const h = wave.height;
-        for (let i = 0; i < curve.length; ++i) {
-            pts.push(Qt.point(
-                (i * w) / (curve.length - 1), h - curve[i] * h * 0.9));
-        }
-        return pts;
-    }
-
-    // El relleno es la misma onda cerrada por abajo: cuelga de la curva y
-    // no se ve ningún borde porque este trazo no lleva stroke.
-    readonly property list<point> waveFill: {
-        const pts = root.waveStroke.slice();
-        if (pts.length < 2)
-            return pts;
-        pts.push(Qt.point(wave.width, wave.height));
-        pts.push(Qt.point(0, wave.height));
-        pts.push(pts[0]);
-        return pts;
-    }
-
-
-    // ── Modo onda ─────────────────────────────────────────────────────
-    // Relleno y trazo van en Shapes separados, no en dos ShapePath del
-    // mismo Shape: ahí el orden de dibujado no es el que se declara y el
-    // relleno se ponía encima de la onda tapándola. Como son dos Items
-    // hermanos, el de abajo se pinta primero.
-    //
-    // El relleno se cierra por abajo con una recta, pero como no lleva
-    // trazo ese borde no se ve. El trazo dibuja sólo la onda, así que
-    // tampoco saca líneas rectas en los laterales.
-    Shape {
-        id: waveFillShape
-        anchors.fill: parent
-        visible: root.waveStyle && root.hasActivity
-
-        ShapePath {
-            // El color de acento del tema, translúcido. El trazo se anula
-            // explícitamente: por defecto el ShapePath pinta un borde.
-            fillColor: Qt.alpha(Theme.m3Primary, 0.34)
-            strokeColor: "transparent"
-
-            PathPolyline {
-                path: root.waveFill
+        let bassSum = 0;
+        let bassCount = 0;
+        let trebleSum = 0;
+        let trebleCount = 0;
+        const levels = root.levels;
+        const n = levels.length;
+        if (n > 0) {
+            const bassEnd = Math.max(1, Math.floor(n * 0.22));
+            for (let i = 0; i < bassEnd; ++i) {
+                bassSum += Number(levels[i]) || 0;
+                bassCount += 1;
+            }
+            const trebleStart = Math.max(bassEnd, Math.floor(n * 0.62));
+            for (let i = trebleStart; i < n; ++i) {
+                trebleSum += Number(levels[i]) || 0;
+                trebleCount += 1;
             }
         }
+        const bassTarget = bassCount > 0
+            ? Math.min(1, (bassSum / bassCount) * 3.4) : 0;
+        const trebleTarget = trebleCount > 0
+            ? Math.min(1, (trebleSum / trebleCount) * 4.0) : 0;
+        // Detección sencilla de golpe: un salto de graves con umbral y
+        // enfriamiento para no retitilar en cada frame de un bajo sostenido.
+        const bassRise = bassTarget - root.mareaBass;
+        if (bassTarget > 0.42 && bassRise > 0.08 && root.mareaBeat < 0.35)
+            root.mareaBeat = 1;
+        else
+            root.mareaBeat = Math.max(0, root.mareaBeat - dt * 2.8);
+        root.mareaBass += (bassTarget - root.mareaBass)
+            * (bassTarget > root.mareaBass ? 0.38 : 0.06);
+        root.mareaTreble += (trebleTarget - root.mareaTreble)
+            * (trebleTarget > root.mareaTreble ? 0.32 : 0.05);
+
+        // En silencio (agudos a cero) la deriva sigue siendo lenta pero
+        // perceptible; los agudos aceleran el avance.
+        const speed = 1.0 + root.mareaTreble * 2.4;
+        root.mareaPhase += dt * speed;
     }
 
-    Shape {
-        id: wave
-        anchors.fill: parent
-        visible: root.waveStyle && root.hasActivity
-
-        ShapePath {
-            // Sólo la onda, en el color de acento. Sin relleno.
-            fillColor: "transparent"
-            strokeColor: Theme.m3Primary
-            strokeWidth: 1.5
-            capStyle: ShapePath.RoundCap
-            joinStyle: ShapePath.RoundJoin
-
-            PathPolyline {
-                path: root.waveStroke
-            }
-        }
+    LevelsTexture {
+        id: spectrumTexture
+        active: root.active
+        levels: root.texLevels
+        rows: 1
     }
 
-    Row {
+    ShaderEffect {
+        id: spectrumEffect
         anchors.fill: parent
-        anchors.leftMargin: root.barInset
-        anchors.rightMargin: root.barInset
-        spacing: root.barSpacing
-        visible: !root.waveStyle && !root.symmetric && !root.solidStyle
-            && root.hasActivity
 
-        Repeater {
-            model: root.rowBars
-
-            delegate: Rectangle {
-                id: bar
-
-                readonly property real level: index < root.shownLevels.length
-                    ? root.shownLevels[index]
-                    : 0
-
-                width: (parent.width - (root.rowBars - 1) * parent.spacing)
-                    / Math.max(1, root.rowBars)
-                height: Math.max(2, level * parent.height)
-                anchors.bottom: parent.bottom
-                radius: Math.min(root.barRadius, width / 2)
-                color: SpectrumMath.mixColor(
-                    Theme.m3Primary, Theme.m3Tertiary, index, root.rowBars)
-            }
-        }
-    }
-
-    // ── Barras sólidas ────────────────────────────────────────────────
-    // Barras finas y numerosas con el degradado del modo compacto, sin
-    // transparencia ni desvanecido. Crecen sólo hacia arriba y la base se
-    // alarga más allá del borde inferior para que último redondeo quede
-    // recortado por la pantalla y no se note de dónde nacen.
-    Item {
-        id: solidBars
-        anchors.fill: parent
-        // Sin sonido (silencio o pausa) no deja rastro de barras mínimas.
-        visible: root.solidStyle && root.hasActivity
-
-        readonly property int totalBars: Math.max(1, root.rowBars)
-        readonly property real pitch: width / totalBars
-        readonly property real barWidth: Math.max(2, pitch * 0.70)
-        readonly property real maxBarHeight: height * 0.86
-
-        Repeater {
-            model: solidBars.totalBars
-
-            delegate: Rectangle {
-                id: solidBar
-                required property int index
-
-                readonly property real level: index < root.shownLevels.length
-                    ? root.shownLevels[index]
-                    : 0
-                // La altura visible nunca baja de medio ancho: así la
-                // cápsula conserva el radio superior y su base queda
-                // siempre fuera del borde de la pantalla.
-                readonly property real visibleHeight: Math.max(
-                    solidBars.barWidth / 2,
-                    SpectrumMath.sideHeight(level) * solidBars.maxBarHeight)
-
-                // Las bandas en silencio no se dibujan: evita la fila de
-                // muñones pegados al borde cuando no suena nada.
-                visible: level > 0.01
-                x: index * solidBars.pitch
-                    + (solidBars.pitch - solidBars.barWidth) / 2
-                width: solidBars.barWidth
-                height: visibleHeight + width / 2
-                y: solidBars.height - visibleHeight
-                radius: width / 2
-                color: SpectrumMath.mixColor(
-                    Theme.m3Primary, Theme.m3Tertiary,
-                    index, solidBars.totalBars)
-            }
-        }
-    }
-
-    // ── Modo lateral: barras simétricas de los dos lados ───────────────
-    // Cada lado lleva las 32 bandas del espectro como barras verticales que
-    // crecen hacia arriba y hacia abajo desde la línea central. La opacidad
-    // se desvanece hacia el centro para dejar la carátula despejada. El
-    // componente ocupa toda la tarjeta y el panel lo coloca detrás del
-    // álbum y del título.
-    Item {
-        id: sideBars
-        anchors.fill: parent
-        visible: root.symmetric
-        // En pausa el visualizador desaparece del todo en vez de quedarse
-        // como una fila de puntos: se funde y deja sólo la carátula.
-        opacity: root.playing ? 1 : 0
+        visible: root.mareaStyle || root.symmetric || root.hasActivity
+        opacity: root.symmetric ? (root.playing ? 1 : 0) : 1
 
         Behavior on opacity {
             NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
         }
 
-        // La mitad de barras por lado con el doble de grosor: los pares de
-        // bandas de cava se promedian y las barras se notan mucho mejor sin
-        // perder el degradado ni la simetría.
-        readonly property int barsPerSide: Math.max(1, Math.ceil(root.barCount / 2))
-        readonly property int totalBars: barsPerSide * 2
-        readonly property real pitch: width / Math.max(1, totalBars)
-        readonly property real barWidth: Math.max(6, pitch * 0.80)
-        readonly property real maxBarHeight: height * 0.86
-        readonly property real centerY: height * 0.5
+        property var uData: spectrumTexture.texture
+        property int uMode: root.mareaStyle ? 3
+            : root.symmetric ? 4
+            : root.waveStyle ? 1
+            : root.solidStyle ? 2 : 0
+        property int uEffect: root.mareaEffectIndex
+        property int uHasActivity: root.hasActivity ? 1 : 0
+        property real uW: Math.max(1, width)
+        property real uH: Math.max(1, height)
+        property real uInset: root.barInset
+        property real uSpacing: root.barSpacing
+        property real uRadius: root.barRadius
+        property real uWidthRatio: root.barWidthRatio
+        property real uRounding: root.barRounding
+        property real uSolidWidth: root.solidWidthRatio
+        property real uSolidRounding: root.solidRounding
+        property real uWaveAmp: root.waveAmplitude
+        property real uBarHeightRatio: root.barHeightRatio
+        property real uCount: root.symmetric ? root.barCount : root.rowBars
+        property real uDataCount: root.symmetric
+            ? Math.max(1, root.levels.length)
+            : Math.max(1, root.shownLevels.length)
+        property real uMinH: root.mareaMinHeight
+        property real uMaxH: root.mareaMaxHeight
+        property real uEdgeW: root.mareaEdgeWidth
+        property real uGlowW: root.mareaGlowWidth
+        property real uGlowOp: root.mareaGlowOpacity
+        property real uPhase: root.mareaPhase
+        property real uPulse: root.mareaPulse
+        property real uBass: root.mareaBass
+        property real uTreble: root.mareaTreble
+        property real uBeat: root.mareaBeat
+        property color uPrimary: palette.primary
+        property color uTertiary: palette.tertiary
+        property color uMareaColor: root.mareaColor
+        property color uMareaEdge: root.useCustomColor
+            ? palette.primary : root.mareaEdgeColor
+        property color uMareaTertiary: root.useCustomColor
+            ? palette.tertiary : root.mareaTertiaryColor
 
-        Repeater {
-            model: sideBars.totalBars
-
-            delegate: Rectangle {
-                id: sideBar
-                required property int index
-
-                readonly property bool leftSide: index < sideBars.barsPerSide
-                // Cada lado recorre las bandas de fuera hacia el centro;
-                // así los dos lados no son un espejo exacto y se mueven
-                // como un visualizador estéreo.
-                readonly property int band: (leftSide
-                    ? index
-                    : index - sideBars.barsPerSide) * 2
-                readonly property real level: {
-                    const first = band < root.levels.length
-                        ? root.levels[band] : 0;
-                    const second = band + 1 < root.levels.length
-                        ? root.levels[band + 1] : 0;
-                    return (first + second) / 2;
-                }
-
-                x: index * sideBars.pitch
-                    + (sideBars.pitch - sideBars.barWidth) / 2
-                width: sideBars.barWidth
-                height: Math.max(4,
-                    SpectrumMath.sideHeight(level) * sideBars.maxBarHeight)
-                y: sideBars.centerY - height / 2
-                radius: width / 2
-                opacity: SpectrumMath.sideOpacity(index, sideBars.totalBars)
-                color: SpectrumMath.mixColor(
-                    Theme.m3Primary, Theme.m3Tertiary,
-                    index, sideBars.totalBars)
-            }
-        }
+        vertexShader: "spectrum.vert.qsb"
+        fragmentShader: "spectrum.frag.qsb"
     }
 }

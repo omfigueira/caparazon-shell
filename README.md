@@ -105,12 +105,13 @@ Un segundo panel con pestañas (clic en el reloj o atajo) que incluye:
   de notificaciones.
 - **Música**: carátula, título, artista y controles del reproductor MPRIS
   activo; cambio de reproductor con la rueda; modo compacto con vinilo y
-  espectro de audio en vivo; visualizador de fondo (barras, ondas o barras
-  sólidas) en el cuarto inferior del monitor principal.
+  espectro de audio en vivo.
+- **Diseño**: visualizador de fondo del escritorio (barras, ondas o barras
+  sólidas), con opción para mostrarlo o no en los monitores secundarios.
 - **Monitor del sistema**: gráficas históricas de CPU/RAM/GPU/swap/red,
   temperatura y modelo de CPU.
 - **Configs de Caparazón Shell**: escala de la interfaz, estilos de color,
-  posiciones de barra y dock, opciones de música, actualizaciones y más.
+  forma y posiciones de barra y dock, actualizaciones y más.
 - **Ajustes rápidos**: Wi-Fi, Bluetooth, dispositivos de audio, brillo de
   monitores externos, luz nocturna, capturas de pantalla, grabación de
   pantalla, perfil energético, tarjeta de perfil con clima y frase del día,
@@ -122,8 +123,12 @@ Un segundo panel con pestañas (clic en el reloj o atajo) que incluye:
   [matugen](https://github.com/WillPower3309/matugen) y el motor
   [`accent-theme`](https://github.com/ezku100/accent-theme), y se recarga en
   caliente.
-- Cinco estilos de color listos para usar: **Material**, **OLED**, **Perla**
-  (claro), **Ghost** y **Mamba Negra**; se cambian en vivo desde Configs.
+- Seis estilos de color listos para usar: **Material**, **OLED**, **Perla**
+  (claro), **Ghost**, **Mamba Negra** y **Liquid Glass** (cristal líquido); se
+  cambian en vivo desde Configs.
+- Cuatro formas para barra y dock, combinables con cualquier color:
+  **Caparazón** (la silueta de siempre) y **Cápsula** (rectángulo redondeado,
+  pegado al filo o flotante), ambas con o sin borde de énfasis.
 - Tintado coherente de iconos según la superficie de cada estilo.
 
 ### Notificaciones y sonido
@@ -220,7 +225,7 @@ Caparazón Shell tiene **dos implementaciones** dentro del mismo proyecto:
 | Caparazón Shell para KDE Plasma | KWin (Plasma 6, Wayland) | **Principal** |
 | Caparazón Shell for Niri | niri ≥ 26.04 | **Alpha** (en desarrollo) |
 
-Distribuciones de referencia (base APT):
+Distribuciones de referencia:
 
 | Distribución | Base | KDE Plasma | Niri |
 | --- | --- | --- | --- |
@@ -230,10 +235,16 @@ Distribuciones de referencia (base APT):
 | Otras Debian Sid con Plasma 6 | Debian Sid | Potencialmente compatible | Potencialmente compatible |
 | [Kubuntu 26.10](https://kubuntu.org/) | Ubuntu 26.10 | Probada | Probada |
 | Otras Ubuntu 26.10 con Plasma 6 | Ubuntu 26.10 | Potencialmente compatible | Potencialmente compatible |
-| [Fedora KDE](https://fedoraproject.org/kde/) 44 | Fedora 44 | En pruebas (máquina virtual, ver 7.8) | Sin probar |
+| [CachyOS](https://cachyos.org/) (edición KDE) | Arch | En pruebas | Potencialmente compatible |
+| [Fedora KDE](https://fedoraproject.org/kde/) 44 | Fedora 44 | En pruebas (máquina virtual) | Sin probar |
 
 - **Probada**: la shell se instala y ejecuta en esa base tal como documenta
   este README.
+- **En pruebas**: tiene su propia guía y ya se instala, pero la verificación no
+  está completa. CachyOS (sección
+  [7.5](#75-preparar-la-base-cachyos-arch-y-derivadas)) la usan y reportan
+  usuarios; de ahí llegaron los bugs de apps X11 ya corregidos. Fedora (sección
+  [7.9](#79-fedora-plasma-6)) se ha probado en una máquina virtual.
 - **Potencialmente compatible**: cumple los requisitos (Qt 6, Quickshell 0.3+,
   Plasma 6 o niri 26.04) pero no se ha verificado de primera mano.
 
@@ -341,6 +352,10 @@ propios: ver [Caparazón Shell for Niri — Alpha](#10-caparazón-shell-for-niri
   (`matugen`; en Debian Testing `quickshell` ya está en los repos oficiales).
   En PikaOS están en sus propios repositorios.
 - **Ubuntu 26.10 / Kubuntu 26.10**: PPA `ppa:duxlabs/dux-repo`.
+- **CachyOS / Arch**: no hace falta ninguno — `quickshell` y `matugen`
+  están en los repositorios oficiales (extra).
+- **Fedora**: COPR `duxlabs/dux-repo` solo para `quickshell`, y `matugen` 4
+  aparte; sigue la sección [7.9](#79-fedora-plasma-6).
 
 La grabación de pantalla usa **GPU Screen Recorder** desde Flathub
 (`com.dec05eba.gpu_screen_recorder`).
@@ -454,7 +469,55 @@ Notas:
   `universe` no lo usa la shell.
 - `kde-spectacle` viene con Kubuntu; añádelo si tu instalación es mínima.
 
-### 7.5 Instalar Caparazón Shell
+### 7.5 Preparar la base: CachyOS (Arch y derivadas)
+
+**En pruebas**: CachyOS trae Quickshell y Matugen en sus repositorios
+oficiales (extra), así que la instalación es tan directa como en las bases
+APT. De aquí llegan los reportes de usuarios (el arreglo de XAUTHORITY para
+las apps X11 nació de ellos), pero la base todavía no se verifica de
+primera mano.
+
+No hace falta el repositorio de Dux Labs: `quickshell` y `matugen` están en
+extra.
+
+```bash
+# 1) Flathub (grabación de pantalla)
+sudo pacman -S --needed flatpak
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+# 2) Todo lo que necesita Caparazón Shell en CachyOS
+sudo pacman -S --needed \
+  quickshell qt6-declarative \
+  dbus glib2 wl-clipboard \
+  python python-dateutil python-gobject \
+  matugen inotify-tools util-linux git curl \
+  xdg-utils xdg-user-dirs procps-ng \
+  ddcutil cava mpv \
+  networkmanager bluez pipewire pipewire-pulse wireplumber \
+  noto-fonts noto-fonts-cjk
+
+# 3) Grabadora de pantalla (Flatpak)
+flatpak install -y flathub com.dec05eba.gpu_screen_recorder
+```
+
+Notas:
+
+- La edición KDE de CachyOS ya trae Plasma: `qdbus6`, `kscreen-doctor`,
+  `kreadconfig6`/`kwriteconfig6`, `kbuildsycoca6`, `spectacle` y el portal
+  KDE vienen con el escritorio.
+- En una instalación mínima sin Plasma añade las herramientas de KDE y el
+  portal: `sudo pacman -S --needed kconfig kservice kscreen libkscreen
+  qt6-tools dbus glib2 spectacle xdg-desktop-portal-kde` (`kconfig` aporta
+  `kreadconfig6`/`kwriteconfig6`, `kservice` aporta `kbuildsycoca6`,
+  `kscreen`/`libkscreen` aportan `kscreen-doctor` y `qt6-tools` aporta
+  `qdbus6`).
+- No instales `power-profiles-daemon` en Plasma: el perfil lo lleva
+  powerdevil, igual que en las demás distros. Solo hace falta en niri (ver
+  la [sección 10](#10-caparazón-shell-for-niri--alpha)).
+- Para la sesión niri añade `playerctl`, `wlsunset` y
+  `power-profiles-daemon`.
+
+### 7.6 Instalar Caparazón Shell
 
 Con los requisitos listos, la instalación es un solo comando:
 
@@ -468,8 +531,9 @@ cd caparazon-shell
 
 1. Antes de tocar nada comprueba `quickshell` ≥ 0.3, `python3-dateutil` y, en
    Plasma, `matugen` ≥ 4 y el resto de dependencias del tema. Si falta algo,
-   dice cómo conseguirlo y termina sin cambios. Después guarda los originales
-   de lo que va a modificar.
+   dice cómo conseguirlo y termina sin cambios. Si falta `ddcutil` (brillo
+   DDC/CI de monitores externos) solo avisa y sigue. Después guarda los
+   originales de lo que va a modificar.
 2. Copia la shell a `~/.config/quickshell/caparazon` (reutiliza la copia
    existente si el arranque ya apunta a ella).
 3. Instala el servicio de usuario `caparazon-shell.service`, que arranca con
@@ -482,7 +546,7 @@ cd caparazon-shell
 5. Registra el atajo global **Meta** en `kglobalshortcutsrc` (mueve el
    lanzador de Plasma a `Alt+F1`). En niri los atajos van en el bloque `binds`.
 6. Clona el motor [`accent-theme`](https://github.com/ezku100/accent-theme),
-   en un commit revisado, registra las plantillas de los cinco estilos, genera
+   en un commit revisado, registra las plantillas de los seis estilos, genera
    las paletas y valida que no falte ningún token. El motor solo cambia los
    colores de Caparazón, salvo que uses `--tema-apps`. En niri se salta y la
    shell usa su paleta de reserva.
@@ -518,7 +582,7 @@ quickshell -p ~/.config/quickshell/caparazon
 En el siguiente inicio de sesión arranca sola. Si instalaste con Plasma ya
 abierto, reinicia KWin (o la sesión) para que recoja el atajo global.
 
-### 7.6 Atajo global manual en KDE
+### 7.7 Atajo global manual en KDE
 
 El instalador crea `~/.local/share/applications/net.local.quickshell-2.desktop`
 y escribe el atajo en `~/.config/kglobalshortcutsrc`, pero KWin lo aplica al
@@ -547,7 +611,7 @@ falta, con `X-KDE-GlobalAccel-CommandShortcut=true`):
 quickshell -p ~/.config/quickshell/caparazon ipc call menu toggle
 ```
 
-### 7.7 Solución de problemas
+### 7.8 Solución de problemas
 
 - **La shell no aparece tras reiniciar.** Ejecuta el script de reparación desde
   el clon; arregla permisos del lanzador, reescribe el servicio apuntando a la
@@ -578,20 +642,20 @@ quickshell -p ~/.config/quickshell/caparazon ipc call menu toggle
   [dependencias funcionales](#dependencias-funcionales); cada fila dice qué
   herramienta habilita qué.
 
-### 7.8 Fedora (Plasma 6)
+### 7.9 Fedora (Plasma 6)
 
 **Estado.** Una versión anterior del instalador se ha probado en una máquina
 virtual con Fedora KDE 44: la shell funciona, y se comparó el sistema antes de
 instalar y después de desinstalar. Lo siguiente solo se ha probado con un Plasma
-simulado: quitar y devolver los paneles de Plasma, la vuelta automática de los paneles si Caparazón
-falla y el reinicio tras actualizar desde la barra. Haz antes una copia de
-`~/.config` si no puedes permitirte perder nada.
+simulado: quitar y devolver los paneles de Plasma, la vuelta automática de los
+paneles si Caparazón falla y el reinicio tras actualizar desde la barra. Haz
+antes una copia de `~/.config` si no puedes permitirte perder nada.
 
 Las dependencias salen de los repositorios oficiales:
 
 ```bash
 sudo dnf install git python3 python3-dateutil python3-gobject inotify-tools \
-  util-linux kf6-kconfig qt6-qttools cava mpv
+  util-linux kf6-kconfig qt6-qttools cava mpv ddcutil
 ```
 
 **Quickshell ≥ 0.3.** Fedora trae una versión anterior; hay una reciente en el
@@ -662,7 +726,7 @@ legibles en `~/.config/caparazon/`:
 | `dock.json` | Dock anclado (`dockPinned`) y apps ancladas |
 | `hidden-apps.json` | Apps ocultas del menú (`Ctrl+H` las muestra) |
 | `tray.json` | Bandeja plegada o desplegada |
-| `style.json` | Estilo de color activo (Material, OLED, Perla, Ghost, Mamba Negra) |
+| `style.json` | Estilo de color activo (Material, OLED, Perla, Ghost, Mamba Negra, Liquid Glass) |
 | `scale.env` | Escala de la interfaz (`QT_SCALE_FACTOR`, elegida con el selector de escala) |
 | `sound.json` | Interruptor de sonidos de evento y volumen de las notificaciones |
 | `calendar.json` | Calendarios de Google conectados (direcciones iCal; permisos 600) |
@@ -696,7 +760,10 @@ como `EnvironmentFile`. Si el archivo falta, arranca con escala 1.
 
 - La paleta la genera el motor `accent-theme` desde el acento de KDE; la shell
   solo lee `~/.cache/caparazon/colors.json` (recarga en caliente).
-- Cinco estilos conmutables en vivo en Configs → *Apariencia*.
+- Seis estilos conmutables en vivo en Configs → *Apariencia*.
+- La forma de barra y dock se elige en Configs → *Shell*. En los estilos
+  Cápsula, cada pieza puede pegarse al filo o flotar a 5, 10 o 15 px (Configs →
+  *Barra y dock*).
 - Estado del motor: `~/.local/bin/accent-theme doctor`.
 - En niri, los temas de iconos y de cursor se cambian desde Configs
   (`caparazon-wm icon-theme --set Papirus`, `caparazon-wm cursor-theme --set …`);
@@ -732,13 +799,16 @@ Caché de 15 minutos en `~/.cache/caparazon/calendar/`; sin red muestra lo
   (`xesam:url`).
 - La rueda cambia de reproductor; el modo compacto (botón ⛶) deja la carátula
   grande con el vinilo y el espectro de `cava`.
-- En **Configs → Música** se elige el visualizador de fondo (o se quita):
-  **barras**, **ondas** o **sólidas** nacen del borde inferior y ocupan un
-  cuarto del alto de la pantalla principal a todo el ancho, sobre el wallpaper
-  y detrás de barra, dock y ventanas. Las sólidas son barras finas, juntas y
-  opacas con el degradado del modo compacto; cada una usa su propia banda del
-  espectro y se mueve por separado, crecen sólo hacia arriba y su base no
-  muestra redondeo al nacer del borde. En pausa o silencio desaparecen por
+- En **Diseño** se elige el visualizador de fondo (o se quita): **barras**,
+  **ondas** o **sólidas** nacen del borde inferior y ocupan un cuarto del
+  alto de cada monitor (principal y secundarios) a todo el ancho, sobre el
+  wallpaper y detrás de barra, dock y ventanas. Un interruptor permite
+  limitarlo al monitor principal. El visualizador compacto
+  (vinilo o cassette) no tiene selector: es la clave `visualizer` (`vinyl` o
+  `retro`) de `music-panel.json`. Las sólidas son barras
+  finas, juntas y opacas con el degradado del modo compacto; cada una usa su
+  propia banda del espectro y se mueve por separado, crecen sólo hacia arriba y
+  su base no muestra redondeo al nacer del borde. En pausa o silencio desaparecen por
   completo. Sólo pinta y gasta `cava` mientras hay música sonando.
 - La elección de modo y del visualizador se recuerda en
   `~/.cache/caparazon/music-panel.json`.
@@ -754,8 +824,8 @@ La shell se actualiza sola:
   (`caparazon-update`).
 - **Buscar actualizaciones** consulta al momento y muestra el resultado en la
   fila.
-- Si el clon tiene cambios locales sin commit, el botón queda en gris. Cada
-  intento se registra en `~/.cache/caparazon/update.log`.
+- Si el clon tiene cambios locales sin commit, el botón queda en gris y la fila
+  nombra los archivos que bloquean la actualización. Cada intento se registra en `~/.cache/caparazon/update.log`.
 
 A mano:
 

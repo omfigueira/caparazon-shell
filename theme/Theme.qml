@@ -6,8 +6,10 @@ QtObject {
     id: theme
 
     // ── Paleta Material 3 desde matugen (fallback en MatugenPalette) ─────
-    // Colores 100% opacos: nada de transparencias. Los tokens llevan prefijo
-    // m3 porque QML reserva "onXxx" para manejadores de señales.
+    // La paleta es opaca. La única excepción son las tarjetas interiores
+    // (`chip`/`chipHover`) en Liquid Glass, que dejan pasar un poco de cristal.
+    // Los tokens llevan prefijo m3 porque QML reserva "onXxx" para manejadores
+    // de señales.
     readonly property color m3Surface:                 MatugenPalette.surface
     readonly property color m3SurfaceContainerLow:     MatugenPalette.surfaceContainerLow
     readonly property color m3SurfaceContainer:        MatugenPalette.surfaceContainer
@@ -25,12 +27,30 @@ QtObject {
     readonly property color m3ErrorContainer:          MatugenPalette.errorContainer
     readonly property color m3OnErrorContainer:        MatugenPalette.fgErrorContainer
 
+    // Estilo de color cristal líquido: barra, dock, menú y submenú sustituyen
+    // su superficie por el shader LiquidGlass con los colores de esta paleta.
+    readonly property bool liquidGlass: ThemeStyle.style === "liquid-glass"
+
     // Alias que usan los widgets
     readonly property color surface:  m3SurfaceContainer   // relleno de la barra
     readonly property color text:     m3OnSurface
     readonly property color textDim:  m3OnSurfaceVariant
-    readonly property color chip:     m3SurfaceContainerHigh
-    readonly property color chipHover: m3SurfaceContainerHighest
+    // Tarjetas interiores (filas, paneles de Configs, chips, rail, botones):
+    // en Liquid Glass llevan una ligera transparencia para integrarse con el
+    // cristal animado que tienen detrás; en el resto de estilos van opacas.
+    // `surface` no se toca porque es la máscara alfa de la silueta del shader.
+    readonly property real glassCardAlpha: liquidGlass ? 0.72 : 1.0
+    readonly property real glassCardHoverAlpha: liquidGlass ? 0.84 : 1.0
+    readonly property color chip: Qt.rgba(
+        m3SurfaceContainerHigh.r,
+        m3SurfaceContainerHigh.g,
+        m3SurfaceContainerHigh.b,
+        glassCardAlpha)
+    readonly property color chipHover: Qt.rgba(
+        m3SurfaceContainerHighest.r,
+        m3SurfaceContainerHighest.g,
+        m3SurfaceContainerHighest.b,
+        glassCardHoverAlpha)
     readonly property color hairline: m3OutlineVariant
 
     // ── Tintado de iconos ─────────────────────────────────────────────────
@@ -73,6 +93,8 @@ QtObject {
     // superficie: se aplica con MultiEffect detrás de la barra.
     readonly property color shadowColor:   "#000000"
     readonly property real  shadowOpacity: 0.30
+    // Borde fino de los estilos de la shell (barra, dock, menú y submenú).
+    readonly property real  shellOutlineWidth: 1.5
     readonly property real  shadowBlur:    0.45   // 0..1 (MultiEffect)
     readonly property int   shadowOffsetY: 2
     // Aire extra de la ventana para que la sombra no se recorte. No se ve:
@@ -90,10 +112,20 @@ QtObject {
     // ── Métricas ─────────────────────────────────────────────────────────
     readonly property int barHeight: 40     // alto de la barra visible
     readonly property int dockHeight: 52    // alto del dock visible
+    // Aire a cada lado entre los elementos del dock y el cristal en
+    // Cápsula: el rectángulo redondeado muestra el aire que el labio
+    // cóncavo de Caparazón disimulaba. Queda al mismo padding lateral que
+    // la barra (Theme.padH).
+    readonly property int dockPadCapsule: 14
     readonly property int dockHotEdge: 6    // franja sensible en el borde inferior
     readonly property int barHotEdge: 6     // franja sensible de la barra dinámica
     readonly property int radius:    16     // radio inferior (convexo)
     readonly property int radiusTop: 18     // radio superior INVERTIDO (cóncavo): nace del borde
+    // Estilos Cápsula: rectángulo redondeado común a barra y dock. Radio de
+    // las cuatro esquinas y aire por defecto respecto al filo cuando flotan
+    // (las opciones que se ofrecen viven en ShellLayout.floatingGapOptions).
+    readonly property int capsuleRadius: 16
+    readonly property int floatingGap: 10
     readonly property int padH:      14     // padding lateral
     // Barra flotante: fracción del ancho del monitor que ocupa.
     // 1.0 = ancho completo; 0.88 = deja aire a los lados.

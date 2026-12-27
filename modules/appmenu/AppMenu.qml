@@ -5,6 +5,7 @@ import Quickshell.Io
 import QtQuick
 import QtQuick.Effects
 import "../../theme"
+import "../../components"
 import "../icons"
 import "EmojiData.js" as EmojiData
 import "InputMode.js" as InputMode
@@ -1528,11 +1529,13 @@ PanelWindow {
         radius: Theme.radius
         color: "transparent"
 
-        Rectangle {
+        GlassCard {
             anchors.fill: parent
             radius: Theme.radius
-            color: Theme.chipHover
+            fill: Theme.chipHover
+            hovered: tileMenuRowHover.hovered
             opacity: tileMenuRowHover.hovered ? 1 : 0
+            bevel: 6
         }
 
         Row {
@@ -1639,21 +1642,41 @@ PanelWindow {
             anchors.fill: parent
         }
 
-        MultiEffect {
-            id: cardFx
-            source: cardSurface
-            anchors.fill: cardSurface
-            // Sombra amplia y suave: el desenfoque grande evita el borde duro,
-            // el desplazamiento vertical la "levanta" y la escala algo menor
-            // que 1 impide que asome como un marco alrededor de la tarjeta.
-            blurMax: 16
-            shadowEnabled: true
-            shadowColor: "black"
-            shadowOpacity: 0.38
-            shadowBlur: 0.5
-            shadowScale: 0.97
-            shadowHorizontalOffset: 0
-            shadowVerticalOffset: 16
+        RectangularShadow {
+            anchors.fill: parent
+            visible: Theme.liquidGlass
+            radius: 24
+            blur: 32
+            offset: Qt.vector2d(0, 16)
+            color: Qt.rgba(0, 0, 0, 0.38)
+        }
+
+        // En Liquid Glass el MultiEffect se destruye: si apunta a la misma
+        // tarjeta que lleva el shader, comparte su textura y la encoge con
+        // shadowScale (la tarjeta dejaría de cubrir su tamaño real).
+        Loader {
+            active: !Theme.liquidGlass
+            anchors.fill: parent
+
+            sourceComponent: Component {
+                MultiEffect {
+                    id: cardFx
+                    source: cardSurface
+                    anchors.fill: parent
+                    // Sombra amplia y suave: el desenfoque grande evita el
+                    // borde duro, el desplazamiento vertical la "levanta" y
+                    // la escala algo menor que 1 impide que asome como un
+                    // marco alrededor de la tarjeta.
+                    blurMax: 16
+                    shadowEnabled: true
+                    shadowColor: "black"
+                    shadowOpacity: 0.38
+                    shadowBlur: 0.5
+                    shadowScale: 0.97
+                    shadowHorizontalOffset: 0
+                    shadowVerticalOffset: 16
+                }
+            }
         }
 
         Rectangle {
@@ -1661,11 +1684,20 @@ PanelWindow {
             anchors.fill: parent
             radius: 24
             color: Theme.surface
-            border.width: 1
-            border.color: Theme.m3OutlineVariant
-            // La dibuja el MultiEffect; ocultarla evita dibujarla dos veces
-            // y que quede un halo en las esquinas.
-            visible: false
+            border.width: ShellLayout.shellAccentBorder
+                ? Theme.shellOutlineWidth : 1
+            border.color: ShellLayout.shellAccentBorder
+                ? Theme.m3Primary : Theme.m3OutlineVariant
+            // Normal: la dibuja el MultiEffect con su sombra. Liquid Glass:
+            // esta capa hace de máscara del shader y la sombra la pone
+            // RectangularShadow.
+            visible: Theme.liquidGlass
+            layer.enabled: Theme.liquidGlass
+            layer.effect: LiquidGlass {
+                uW: cardSurface.width
+                uH: cardSurface.height
+                glassAlpha: 0.68
+            }
         }
 
         // Evita que un clic en el fondo de la tarjeta cierre el menú.
@@ -1682,7 +1714,14 @@ PanelWindow {
             width: root.railWidth - 2 * root.railInset
             height: parent.height - 2 * root.railInset
             radius: 18
-            color: Theme.chip
+            color: "transparent"
+
+            GlassCard {
+                anchors.fill: parent
+                radius: rail.radius
+                fill: Theme.chip
+                bevel: 6
+            }
 
             Column {
                 id: categoryColumn
@@ -1729,9 +1768,21 @@ PanelWindow {
                 }
                 height: 46
                 radius: height / 2
-                color: Theme.chip
-                border.width: searchInput.activeFocus ? 1 : 0
-                border.color: Theme.m3Primary
+                color: "transparent"
+
+                GlassCard {
+                    anchors.fill: parent
+                    radius: searchBox.radius
+                    fill: Theme.chip
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: searchBox.radius
+                    color: "transparent"
+                    border.width: searchInput.activeFocus ? 1 : 0
+                    border.color: Theme.m3Primary
+                }
 
                 Item {
                     id: searchIcon
@@ -1853,11 +1904,14 @@ PanelWindow {
                         NumberAnimation { duration: Theme.durFast; easing.type: Easing.OutCubic }
                     }
 
-                    Rectangle {
+                    GlassCard {
                         anchors.fill: parent
                         radius: 13
-                        color: Theme.chipHover
+                        fill: Theme.chipHover
+                        hovered: true
                         opacity: clearHover.hovered ? 1 : 0
+                        visible: opacity > 0
+                        bevel: 4
                     }
 
                     Text {
@@ -1928,21 +1982,12 @@ PanelWindow {
                     radius: 19
                     color: "transparent"
 
-                    Rectangle {
+                    GlassCard {
                         anchors.fill: parent
-                        radius: 19
-                        color: Theme.chip
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 19
-                        color: Theme.chipHover
-                        opacity: viewToggleHover.hovered ? 1 : 0
-
-                        Behavior on opacity {
-                            NumberAnimation { duration: Theme.durFast; easing.type: Easing.OutCubic }
-                        }
+                        radius: viewToggle.radius
+                        fill: Theme.chip
+                        hovered: viewToggleHover.hovered
+                        bevel: 6
                     }
 
                     IconImage {
@@ -1983,7 +2028,13 @@ PanelWindow {
                     height: 46
                     y: (topControls.height - height) / 2
                     radius: 23
-                    color: Theme.chip
+                    color: "transparent"
+
+                    GlassCard {
+                        anchors.fill: parent
+                        radius: modeTabsBox.radius
+                        fill: Theme.chip
+                    }
 
                     Row {
                         id: modeTabsRow
@@ -2000,19 +2051,13 @@ PanelWindow {
                                 radius: 19
                                 color: "transparent"
 
-                                Rectangle {
+                                GlassCard {
                                     anchors.fill: parent
                                     radius: 19
-                                    color: Theme.m3Primary
-                                    opacity: root.mode === modelData.key ? 1 : 0
-                                }
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: 19
-                                    color: Theme.chipHover
-                                    opacity: root.mode !== modelData.key
-                                        && modeTabHover.hovered ? 1 : 0
+                                    fill: Theme.chipHover
+                                    active: root.mode === modelData.key
+                                    hovered: modeTabHover.hovered
+                                    bevel: 5
                                 }
 
                                 Row {
@@ -2089,18 +2134,13 @@ PanelWindow {
                             radius: 13
                             color: "transparent"
 
-                            Rectangle {
+                            GlassCard {
                                 anchors.fill: parent
                                 radius: 13
-                                color: Theme.m3Primary
-                                opacity: scopeChip.active ? 1 : 0
-                            }
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 13
-                                color: Theme.chipHover
-                                opacity: !scopeChip.active && scopeHover.hovered ? 1 : 0
+                                fill: Theme.chipHover
+                                active: scopeChip.active
+                                hovered: scopeHover.hovered
+                                bevel: 4
                             }
 
                             Text {
@@ -2362,11 +2402,16 @@ PanelWindow {
                                     radius: 8
                                     color: "transparent"
 
-                                    Rectangle {
+                                    GlassCard {
                                         anchors.fill: parent
                                         radius: 8
-                                        color: Theme.m3Primary
-                                        opacity: letterButton.activeLetter ? 1 : 0
+                                        fill: Theme.chipHover
+                                        active: letterButton.activeLetter
+                                        hovered: letterHover.hovered
+                                        opacity: letterButton.activeLetter
+                                            || letterHover.hovered ? 1 : 0
+                                        visible: opacity > 0
+                                        bevel: 3
                                     }
 
                                     Text {
@@ -2425,12 +2470,15 @@ PanelWindow {
                             radius: 12
                             color: "transparent"
 
-                            Rectangle {
+                            GlassCard {
                                 anchors.fill: parent
                                 radius: 12
-                                color: Theme.chipHover
+                                fill: Theme.chipHover
+                                hovered: true
                                 opacity: appListRow.selectedRow || listRowHover.hovered
                                     ? 1 : 0
+                                visible: opacity > 0
+                                bevel: 5
                             }
 
                             Row {
@@ -2448,6 +2496,12 @@ PanelWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     implicitSize: 30
                                     source: root.entryIcon(modelData)
+                                    layer.enabled: ShellLayout.appMenuIconTint
+                                    layer.effect: MultiEffect {
+                                        colorization: 1.0
+                                        colorizationColor: appListRow.selectedRow
+                                            ? Theme.iconTint : Theme.iconTintMuted
+                                    }
                                 }
 
                                 Column {
@@ -2520,10 +2574,10 @@ PanelWindow {
                         readonly property var entry: root.selectedApp
                         readonly property var actions: root.quickActionsFor(root.selectedApp)
 
-                        Rectangle {
+                        GlassCard {
                             anchors.fill: parent
                             radius: 18
-                            color: Theme.chip
+                            fill: Theme.chip
                         }
 
                         Flickable {
@@ -2554,6 +2608,11 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             implicitSize: 50
                                             source: root.entryIcon(appDetail.entry)
+                                            layer.enabled: ShellLayout.appMenuIconTint
+                                            layer.effect: MultiEffect {
+                                                colorization: 1.0
+                                                colorizationColor: Theme.iconTint
+                                            }
                                         }
                                     }
 
@@ -2637,11 +2696,14 @@ PanelWindow {
                                             radius: 12
                                             color: "transparent"
 
-                                            Rectangle {
+                                            GlassCard {
                                                 anchors.fill: parent
                                                 radius: 12
-                                                color: Theme.chipHover
+                                                fill: Theme.chipHover
+                                                hovered: true
                                                 opacity: quickActionHover.hovered ? 1 : 0
+                                                visible: opacity > 0
+                                                bevel: 5
                                             }
 
                                             Row {
@@ -2728,14 +2790,15 @@ PanelWindow {
                         width: emojiGrid.cellWidth
                         height: emojiGrid.cellHeight
 
-                        Rectangle {
+                        GlassCard {
                             anchors.fill: parent
                             anchors.margins: 3
                             radius: 12
-                            // Se anima la opacidad, no el color: "transparent"
-                            // es negro con alfa 0 y el fundido ennegrecía el chip.
-                            color: Theme.chipHover
+                            fill: Theme.chipHover
+                            hovered: true
                             opacity: emojiHover.hovered ? 1 : 0
+                            visible: opacity > 0
+                            bevel: 4
 
                             Behavior on opacity {
                                 NumberAnimation {
@@ -2801,11 +2864,14 @@ PanelWindow {
                             height: 26
                             visible: root.clipboardItems.length > 0
 
-                            Rectangle {
+                            GlassCard {
                                 anchors.fill: parent
                                 radius: 13
-                                color: Theme.chipHover
+                                fill: Theme.chipHover
+                                hovered: true
                                 opacity: clearHistoryHover.hovered ? 1 : 0
+                                visible: opacity > 0
+                                bevel: 4
                             }
 
                             Text {
@@ -2862,11 +2928,14 @@ PanelWindow {
                             // Dos capas: el chip se enciende con el hover y el
                             // contenido vive fuera de él para no heredar su
                             // opacidad (igual que los emojis y el raíl).
-                            Rectangle {
+                            GlassCard {
                                 anchors.fill: parent
                                 radius: 12
-                                color: Theme.chipHover
+                                fill: Theme.chipHover
+                                hovered: true
                                 opacity: clipHover.hovered ? 1 : 0
+                                visible: opacity > 0
+                                bevel: 5
 
                                 Behavior on opacity {
                                     NumberAnimation {
@@ -3012,19 +3081,21 @@ PanelWindow {
                             radius: 14
                             color: "transparent"
 
-                            Rectangle {
+                            GlassCard {
                                 anchors.fill: parent
                                 radius: 14
-                                color: Theme.chipHover
+                                fill: Theme.chipHover
+                                hovered: true
                                 opacity: !spotlightRow.isBest
                                     && (root.safeSpotlightIndex === index
                                         || spotHover.hovered) ? 1 : 0
                             }
 
-                            Rectangle {
+                            GlassCard {
                                 anchors.fill: parent
                                 radius: 14
-                                color: Theme.m3Primary
+                                fill: Theme.m3Primary
+                                active: true
                                 opacity: spotlightRow.isBest ? 1 : 0
                             }
 
@@ -3054,11 +3125,17 @@ PanelWindow {
                                         anchors.centerIn: parent
                                         implicitSize: spotlightRow.isBest ? 34 : 24
                                         source: root.spotlightIconSource(modelData)
-                                        layer.enabled: spotlightRow.isBest
-                                            && modelData.kind !== "app"
+                                        layer.enabled: modelData.kind === "app"
+                                            ? ShellLayout.appMenuIconTint
+                                            : (spotlightRow.isBest
+                                                && modelData.kind !== "emoji")
                                         layer.effect: MultiEffect {
                                             colorization: 1.0
-                                            colorizationColor: Theme.m3OnPrimary
+                                            colorizationColor: modelData.kind === "app"
+                                                ? (spotlightRow.isBest
+                                                    ? Theme.m3OnPrimary
+                                                    : Theme.iconTintMuted)
+                                                : Theme.m3OnPrimary
                                         }
                                     }
                                 }
@@ -3161,12 +3238,13 @@ PanelWindow {
                             delegate: Row {
                                 spacing: 5
 
-                                Rectangle {
+                                GlassCard {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 20
                                     height: 18
                                     radius: 5
-                                    color: Theme.chip
+                                    fill: Theme.chip
+                                    bevel: 3
 
                                     Text {
                                         anchors.centerIn: parent
@@ -3274,10 +3352,22 @@ PanelWindow {
                 }
 
                 radius: Theme.radius + 4
-                color: Theme.chip
-                border.width: 1
-                border.color: Theme.m3Outline
+                color: "transparent"
                 clip: true
+
+                GlassCard {
+                    anchors.fill: parent
+                    radius: tileMenu.radius
+                    fill: Theme.chip
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: tileMenu.radius
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.m3Outline
+                }
 
                 // Se traga los clics (y el hover) para que no lleguen a los
                 // tiles que queden debajo de la burbuja.
@@ -3314,6 +3404,11 @@ PanelWindow {
                                     anchors.centerIn: parent
                                     implicitSize: 30
                                     source: root.entryIcon(root.tileMenuEntry)
+                                    layer.enabled: ShellLayout.appMenuIconTint
+                                    layer.effect: MultiEffect {
+                                        colorization: 1.0
+                                        colorizationColor: Theme.iconTint
+                                    }
                                 }
                             }
 
