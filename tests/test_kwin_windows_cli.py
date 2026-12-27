@@ -15,11 +15,11 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-CLI = REPOSITORY_ROOT / "integration" / "bin" / "caparazon-wm.py"
+MODULE = REPOSITORY_ROOT / "integration" / "bin" / "caparazon_wm.py"
 
 
 def _load_cli() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("caparazon_wm_windows", CLI)
+    spec = importlib.util.spec_from_file_location("caparazon_wm_windows", MODULE)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -140,7 +140,7 @@ def test_windows_cache_signature_changes_with_contents(tmp_path: Path) -> None:
 
 
 def test_watch_windows_kwin_uses_cache_not_kwin_journal() -> None:
-    source = CLI.read_text(encoding="utf-8")
+    source = MODULE.read_text(encoding="utf-8")
     start = source.index("def watch_windows() -> int:")
     end = source.index("\ndef ", start + 1)
     body = source[start:end]

@@ -476,8 +476,9 @@ cd caparazon-shell
    la sesión y reinicia la shell si cae. El lanzador
    (`scripts/caparazon-shell`) aplica la escala y el entorno de sesión.
 4. Instala en `~/.local/bin` (`caparazon-wm`, `caparazon-shell-ipc`,
-   `caparazon-shell-path`, guardián, actualizador, demonio `ezku-desktops`) y
-   el script de KWin `ezkudesktops`.
+   `caparazon-shell-path`, guardián, actualizador, demonio `ezku-desktops`),
+   el módulo de `caparazon-wm` en `~/.local/lib/caparazon-wm` y el script de
+   KWin `ezkudesktops`.
 5. Registra el atajo global **Meta** en `kglobalshortcutsrc` (mueve el
    lanzador de Plasma a `Alt+F1`). En niri los atajos van en el bloque `binds`.
 6. Clona el motor [`accent-theme`](https://github.com/ezku100/accent-theme),
@@ -969,8 +970,10 @@ barras y docks de cada monitor.
 ### Integración con el compositor
 
 La shell nunca habla con el compositor de forma directa: todo pasa por
-`caparazon-wm` (`integration/bin/caparazon-wm.py` → `~/.local/bin/caparazon-wm`),
-que detecta la sesión y despacha a un backend KWin o niri:
+`caparazon-wm`, que detecta la sesión y despacha a un backend KWin o niri. El
+comando (`integration/bin/caparazon-wm.py` → `~/.local/bin/caparazon-wm`) es un
+lanzador mínimo; la lógica está en `integration/bin/caparazon_wm.py` →
+`~/.local/lib/caparazon-wm/`:
 
 ```bash
 caparazon-wm detect            # kwin | niri

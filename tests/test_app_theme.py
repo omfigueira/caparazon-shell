@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypedDict, cast
 
-from tests.test_caparazon_wm import CLI, REPOSITORY_ROOT
+from tests.test_caparazon_wm import CLI, MODULE, REPOSITORY_ROOT
 
 if TYPE_CHECKING:
     from subprocess import CompletedProcess
@@ -56,7 +56,7 @@ def _write_exec(path: Path, body: str) -> None:
 
 
 def _load_cli_module() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("caparazon_wm", CLI)
+    spec = importlib.util.spec_from_file_location("caparazon_wm", MODULE)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)

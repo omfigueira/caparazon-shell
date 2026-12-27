@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-CLI = REPOSITORY_ROOT / "integration" / "bin" / "caparazon-wm.py"
+MODULE = REPOSITORY_ROOT / "integration" / "bin" / "caparazon_wm.py"
 DAEMON = REPOSITORY_ROOT / "integration" / "bin" / "ezku-desktops-daemon.py"
 BRIDGE = (
     REPOSITORY_ROOT
@@ -25,7 +25,7 @@ BRIDGE = (
 
 
 def test_cli_has_boot_freshness_guard() -> None:
-    contents = CLI.read_text(encoding="utf-8")
+    contents = MODULE.read_text(encoding="utf-8")
     assert "def current_boot_id" in contents
     assert "def windows_cache_is_current" in contents
     # windows_state_kwin corta antes de leer active/windows si el caché es viejo

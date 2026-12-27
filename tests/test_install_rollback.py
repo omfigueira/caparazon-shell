@@ -340,6 +340,36 @@ def test_install_and_uninstall_leave_home_as_it_was(
     assert live_keys(environ) == sorted([META, ALT_F1])
 
 
+def test_the_wm_command_runs_updates_and_leaves_no_trace(
+    tmp_path: Path, environ: dict[str, str]
+) -> None:
+    home = tmp_path / "home"
+    before = snapshot(home)
+    library = home / ".local/lib/caparazon-wm"
+    cache = library / "__pycache__"
+    command = str(home / ".local/bin/caparazon-wm")
+
+    install(environ, "instalar")
+    bounded(environ, command, "detect")
+    assert list(cache.glob("caparazon_wm.*.pyc"))
+    # Instalado no hay repositorio encima: la plantilla sale de la shell activa.
+    code = "import caparazon_wm as wm; print(wm._kwin_window_action_script())"
+    script = bounded(
+        environ | {"PYTHONPATH": str(library)}, sys.executable, "-c", code
+    )
+    shell = home / ".config/quickshell/caparazon"
+    assert script.strip() == str(shell / "modules/bar/KWinWindowAction.js")
+
+    # Actualizar no deja el bytecode de la versión anterior.
+    update = install(environ, "instalar")
+    assert not cache.exists()
+    bounded(environ, command, "detect")
+    assert cache.is_dir()
+
+    assert "apartar" not in update + install(environ, "desinstalar")
+    assert snapshot(home) == before
+
+
 def test_the_default_scope_only_colours_caparazon(
     tmp_path: Path, environ: dict[str, str]
 ) -> None:

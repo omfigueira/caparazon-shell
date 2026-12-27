@@ -18,6 +18,8 @@ CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 SHELL_DIR="$CONFIG_HOME/quickshell/caparazon"
 AUTOSTART_DIR="$CONFIG_HOME/autostart"
 BIN_DIR="$HOME/.local/bin"
+# El lanzador caparazon-wm busca aqui su modulo: ../lib/caparazon-wm.
+WM_LIB_DIR="$HOME/.local/lib/caparazon-wm"
 UPDATE_CONF="$CONFIG_HOME/caparazon/update.conf"
 BRIDGE_LOG="/tmp/ezku-desktops.log"
 KWIN_DIR="$HOME/.local/share/kwin/scripts/ezkudesktops/contents/code"
@@ -473,10 +475,14 @@ install_shell() {
 
 install_bridge() {
     echo "Instalando el puente de escritorios"
-    mkdir -p "$BIN_DIR" "$KWIN_DIR"
+    mkdir -p "$BIN_DIR" "$WM_LIB_DIR" "$KWIN_DIR"
     install -m755 "$REPO/integration/bin/ezku-desktops-bootstrap.sh" "$BIN_DIR/"
     install -m755 "$REPO/integration/bin/ezku-desktops-daemon.py" "$BIN_DIR/"
     install -m755 "$REPO/integration/bin/caparazon-guardian.sh" "$BIN_DIR/"
+    # Primero el modulo: el lanzador no puede quedar sin el. El bytecode de la
+    # version anterior se quita; Python lo rehace en la primera llamada.
+    install -m644 "$REPO/integration/bin/caparazon_wm.py" "$WM_LIB_DIR/"
+    rm -rf "$WM_LIB_DIR/__pycache__"
     install -m755 "$REPO/integration/bin/caparazon-wm.py" "$BIN_DIR/caparazon-wm"
     install -m755 "$REPO/integration/bin/caparazon-shell-ipc.sh" "$BIN_DIR/caparazon-shell-ipc"
     install -m755 "$REPO/integration/bin/caparazon-shell-path.sh" "$BIN_DIR/caparazon-shell-path"
@@ -577,7 +583,7 @@ install_niri_icon_theme() {
     fi
     local cli="$REPO/integration/bin/caparazon-wm.py"
     local state kde_theme chosen
-    if ! state="$(python3 "$cli" icon-theme 2>/dev/null)"; then
+    if ! state="$(python3 -B "$cli" icon-theme 2>/dev/null)"; then
         echo "AVISO: no se pudo leer el tema de iconos de niri."
         return 0
     fi
@@ -590,7 +596,7 @@ install_niri_icon_theme() {
     if [ -z "$chosen" ]; then
         return 0
     fi
-    if python3 "$cli" icon-theme --set "$chosen" 2>/dev/null; then
+    if python3 -B "$cli" icon-theme --set "$chosen" 2>/dev/null; then
         echo "Tema de iconos de niri: $chosen"
     else
         echo "AVISO: no se pudo aplicar el tema de iconos '$chosen'."
@@ -1088,7 +1094,7 @@ list_targets() {
         "$BIN_DIR/ezku-desktops-bootstrap.sh" \
         "$BIN_DIR/ezku-desktops-daemon.py" \
         "$BIN_DIR/caparazon-guardian.sh" \
-        "$BIN_DIR/caparazon-wm" \
+        "$BIN_DIR/caparazon-wm" "$WM_LIB_DIR" \
         "$BIN_DIR/caparazon-shell-ipc" \
         "$BIN_DIR/caparazon-shell-path" \
         "$BIN_DIR/niri-solo-maximize" \

@@ -100,6 +100,7 @@ def test_bootstrap_loads_kwin_script_only_on_kwin() -> None:
 def test_installer_ships_caparazon_wm() -> None:
     contents = INSTALL.read_text(encoding="utf-8")
     assert "caparazon-wm.py" in contents
+    assert "caparazon_wm.py" in contents
     assert '"$BIN_DIR/caparazon-wm"' in contents
 
 

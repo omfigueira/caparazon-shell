@@ -17,10 +17,11 @@ if TYPE_CHECKING:
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 CLI = REPOSITORY_ROOT / "integration" / "bin" / "caparazon-wm.py"
+MODULE = REPOSITORY_ROOT / "integration" / "bin" / "caparazon_wm.py"
 
 
 def _load_cli() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("caparazon_wm", CLI)
+    spec = importlib.util.spec_from_file_location("caparazon_wm", MODULE)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)

@@ -472,8 +472,9 @@ cd caparazon-shell
    session and restarts the shell if it crashes. The launcher
    (`scripts/caparazon-shell`) applies the scale and session environment.
 4. Installs into `~/.local/bin` (`caparazon-wm`, `caparazon-shell-ipc`,
-   `caparazon-shell-path`, watchdog, updater, `ezku-desktops` daemon) and the
-   KWin script `ezkudesktops`.
+   `caparazon-shell-path`, watchdog, updater, `ezku-desktops` daemon), the
+   `caparazon-wm` module into `~/.local/lib/caparazon-wm`, and the KWin script
+   `ezkudesktops`.
 5. Registers the **Meta** global shortcut in `kglobalshortcutsrc` (moves
    Plasma's launcher to `Alt+F1`). On niri the shortcuts live in the `binds`
    block.
@@ -873,8 +874,10 @@ the bars and docks of each monitor.
 ### Compositor integration
 
 The shell never talks to the compositor directly: everything goes through
-`caparazon-wm` (`integration/bin/caparazon-wm.py` → `~/.local/bin/caparazon-wm`),
-which detects the session and dispatches to a KWin or niri backend:
+`caparazon-wm`, which detects the session and dispatches to a KWin or niri
+backend. The command (`integration/bin/caparazon-wm.py` →
+`~/.local/bin/caparazon-wm`) is a minimal launcher; the logic lives in
+`integration/bin/caparazon_wm.py` → `~/.local/lib/caparazon-wm/`:
 
 ```bash
 caparazon-wm detect            # kwin | niri
