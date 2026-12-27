@@ -87,7 +87,7 @@ Item {
             GlassCard {
                 anchors.fill: parent
                 radius: width / 2
-                fill: Theme.chipHover
+                fill: Qt.lighter(Theme.chipHover, 1.3)
                 bevel: 5
             }
 

@@ -22,6 +22,7 @@ Item {
         radius: width / 2
         // Sólo al pasar el puntero: el kanji va sin fondo en ambas barras.
         fill: Theme.chipHover
+        hoverFill: Qt.lighter(Theme.chipHover, 1.45)
         hovered: hover.hovered
         opacity: hover.hovered ? 1 : 0
         visible: opacity > 0

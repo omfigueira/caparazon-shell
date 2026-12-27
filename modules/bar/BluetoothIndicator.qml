@@ -33,7 +33,9 @@ Item {
         width: 26
         height: 26
         radius: width / 2
-        fill: Theme.chipHover
+        fill: Qt.lighter(Theme.chipHover, 1.3)
+        hoverFill: Qt.lighter(Theme.chipHover, 1.45)
+        activeHoverFill: Qt.lighter(Theme.m3Primary, 1.08)
         active: root.active
         hovered: hover.hovered
         bevel: 5

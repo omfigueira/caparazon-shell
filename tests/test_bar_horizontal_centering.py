@@ -10,9 +10,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BAR = REPOSITORY_ROOT / "modules" / "bar" / "Bar.qml"
 LAUNCHER_BUTTON = REPOSITORY_ROOT / "modules" / "bar" / "LauncherButton.qml"
+
+
+def background_card(module: str) -> str:
+    """Cuerpo de la GlassCard que hace de fondo de un botón de la barra."""
+    path = REPOSITORY_ROOT / "modules" / "bar" / module
+    contents = path.read_text(encoding="utf-8")
+    start = contents.index("\n    GlassCard {")
+    return contents[start:contents.index("\n    }\n", start)]
 
 
 def test_the_bar_defines_the_visible_vertical_center() -> None:
@@ -46,7 +56,49 @@ def test_the_launcher_kanji_has_no_permanent_background() -> None:
 
     assert "root.vertical" not in contents
     assert "property bool vertical" not in contents
-    assert 'hover.hovered ? Qt.lighter(Theme.chipHover, 1.45) : "transparent"' in contents
+    card = background_card("LauncherButton.qml")
+    assert "opacity: hover.hovered ? 1 : 0\n" in card
+    assert "visible: opacity > 0\n" in card
+    assert "hovered: hover.hovered\n" in card
+    assert "hoverFill: Qt.lighter(Theme.chipHover, 1.45)\n" in card
+    # Ningún otro fondo que pudiera quedarse puesto.
+    assert contents.count("GlassCard {") == 1
+    assert "Rectangle {" not in contents
+
+
+@pytest.mark.parametrize("module", [
+    "Network.qml", "BluetoothIndicator.qml",
+    "PowerButton.qml", "QuickSettingsButton.qml",
+])
+def test_the_status_circles_lighten_on_hover(module: str) -> None:
+    """Sin cristal, el círculo se aclara al pasar el puntero."""
+    card = background_card(module)
+
+    assert "fill: Qt.lighter(Theme.chipHover, 1.3)\n" in card
+    assert "hoverFill: Qt.lighter(Theme.chipHover, 1.45)\n" in card
+    if "active:" in card:
+        assert "activeHoverFill: Qt.lighter(Theme.m3Primary, 1.08)\n" in card
+
+
+def test_the_power_profile_keeps_its_graded_color() -> None:
+    """Equilibrado queda a medio camino del acento, también en hover."""
+    card = background_card("PowerProfile.qml")
+
+    assert "fill: root.fillColor\n" in card
+    assert "? Qt.lighter(root.fillColor, 1.08)" in card
+    assert ": Qt.lighter(Theme.chipHover, 1.45)" in card
+    # `active` pintaría m3Primary pleno: sólo vale para el shader.
+    assert "active: Theme.liquidGlass && root.tone >= 0.5\n" in card
+
+
+def test_the_glass_card_uses_the_hover_tones_it_is_given() -> None:
+    """Los tonos propios se pintan; por defecto son los de siempre."""
+    card = (REPOSITORY_ROOT / "components" / "GlassCard.qml").read_text(
+        encoding="utf-8")
+
+    assert "property color hoverFill: Theme.chipHover\n" in card
+    assert "property color activeHoverFill: Theme.m3Primary\n" in card
+    assert "(root.active ? root.activeHoverFill : root.hoverFill)" in card
 
 
 def test_the_horizontal_ends_keep_a_margin_from_the_lip() -> None:

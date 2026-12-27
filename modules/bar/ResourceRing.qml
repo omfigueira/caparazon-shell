@@ -48,11 +48,13 @@ Item {
     implicitWidth: 28
     implicitHeight: 28
 
-    // Círculo de cristal, igual que el resto de iconos de la barra.
+    // Círculo de cristal, igual que el resto de iconos de la barra. Sin
+    // cristal sólo aparece si se pide: el anillo va limpio.
     GlassCard {
         anchors.centerIn: parent
         width: root.width - 2
         height: root.height - 2
+        visible: Theme.liquidGlass || root.filledBackground
         radius: width / 2
         fill: root.filledBackground ? root.backgroundColor : Theme.chipHover
         bevel: 5

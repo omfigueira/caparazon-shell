@@ -43,6 +43,7 @@ Item {
             anchors.fill: parent
             radius: width / 2
             fill: Theme.m3Primary
+            activeHoverFill: Qt.lighter(Theme.m3Primary, 1.08)
             active: true
             hovered: hover.hovered
             bevel: 5

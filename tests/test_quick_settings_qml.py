@@ -756,6 +756,27 @@ def test_the_hero_cards_use_translucent_tonal_surfaces() -> None:
     assert "border.width" not in record
 
 
+def test_the_record_pill_stays_red_while_recording() -> None:
+    """Grabando es roja en reposo, en hover y también con cristal."""
+    contents = PANEL.read_text(encoding="utf-8")
+    start = contents.index("id: recordPill")
+    pill = contents[start:contents.index("id: recordChevron", start)]
+    glass = pill[pill.index("GlassCard {"):pill.index("Rectangle {")]
+    veil = pill[pill.index("Rectangle {"):pill.index("HoverHandler {")]
+
+    for name, alpha in (("fill", "0.88"), ("hoverFill", "0.96")):
+        assert re.search(
+            rf"\b{name}: root\.recording\s*"
+            rf"\? Qt\.alpha\(Theme\.m3ErrorContainer, {alpha}\)", glass)
+    # El shader ignora `fill`: el rojo con cristal es un velo aparte, encima
+    # del cristal y debajo de los iconos (que se declaran después).
+    assert "visible: Theme.liquidGlass && root.recording" in veil
+    assert "color: Qt.alpha(Theme.m3ErrorContainer," in veil
+    # Los iconos son hermanos del cristal: dentro, el shader los taparía.
+    assert "IconImage" not in glass
+    assert pill.index("id: recordIcon") > pill.index("Rectangle {")
+
+
 def test_the_avatar_sits_above_the_clock() -> None:
     """Perfil compacto arriba (nombre y saludo con punto) y reloj en línea
     debajo, con la hora de un lado y los minutos del otro."""

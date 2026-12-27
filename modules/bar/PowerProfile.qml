@@ -118,8 +118,13 @@ Item {
         width: 26
         height: 26
         radius: width / 2
-        fill: Theme.chipHover
-        active: root.tone >= 0.5
+        // Sin cristal el color es graduado (equilibrado queda a medio camino
+        // del acento), así que `active` se reserva para el shader.
+        fill: root.fillColor
+        hoverFill: root.tone > 0
+            ? Qt.lighter(root.fillColor, 1.08)
+            : Qt.lighter(Theme.chipHover, 1.45)
+        active: Theme.liquidGlass && root.tone >= 0.5
         hovered: hover.hovered
         bevel: 5
     }

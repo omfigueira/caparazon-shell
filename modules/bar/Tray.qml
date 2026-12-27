@@ -199,13 +199,15 @@ Item {
         clip: true
         // El fondo de cristal vive dentro: la cápsula sólo recorta la fila
         // de iconos. Plegada usa el acento claro; desplegada, vidrio oscuro
-        // teñido con el acento.
+        // teñido con el acento (sin cristal, acento translúcido).
         color: "transparent"
 
         GlassCard {
             anchors.fill: parent
             radius: capsule.radius
-            fill: Theme.chip
+            fill: Qt.alpha(Theme.m3Primary, 0.16)
+            hoverFill: Qt.alpha(Theme.m3Primary, 0.22)
+            activeHoverFill: Qt.lighter(Theme.m3Primary, 1.08)
             active: root.collapsed
             hovered: toggleHover.hovered
             bevel: 5

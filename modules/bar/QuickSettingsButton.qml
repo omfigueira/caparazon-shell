@@ -24,7 +24,8 @@ HoverChip {
         width: 26
         height: 26
         radius: width / 2
-        fill: Theme.chipHover
+        fill: Qt.lighter(Theme.chipHover, 1.3)
+        hoverFill: Qt.lighter(Theme.chipHover, 1.45)
         hovered: gearHover.hovered
         bevel: 5
     }

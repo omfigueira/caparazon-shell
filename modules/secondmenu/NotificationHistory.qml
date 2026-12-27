@@ -219,7 +219,7 @@ Item {
                     GlassCard {
                         anchors.fill: parent
                         radius: 12
-                        fill: Theme.chipHover
+                        fill: Qt.alpha(Theme.chipHover, 0.72)
                         active: root.doNotDisturb
                         hovered: dndHover.hovered
                         bevel: 4
@@ -273,7 +273,7 @@ Item {
                     GlassCard {
                         anchors.fill: parent
                         radius: 12
-                        fill: Theme.chipHover
+                        fill: Qt.alpha(Theme.chipHover, 0.72)
                         hovered: clearHover.hovered
                         bevel: 4
                     }
@@ -335,7 +335,7 @@ Item {
             GlassCard {
                 anchors.fill: parent
                 radius: 12
-                fill: Theme.chipHover
+                fill: Qt.alpha(Theme.chipHover, 0.72)
                 hovered: expandHover.hovered
                 bevel: 4
             }
@@ -400,7 +400,7 @@ Item {
                     GlassCard {
                         anchors.fill: parent
                         radius: 12
-                        fill: Theme.chipHover
+                        fill: Qt.alpha(Theme.chipHover, 0.72)
                         hovered: entryHover.hovered
                             && entryItem.desktopEntryId.length > 0
                         bevel: 4

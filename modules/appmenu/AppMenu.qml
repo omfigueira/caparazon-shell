@@ -2054,7 +2054,8 @@ PanelWindow {
                                 GlassCard {
                                     anchors.fill: parent
                                     radius: 19
-                                    fill: Theme.chipHover
+                                    // Sin cristal, en reposo no lleva fondo.
+                                    fill: Qt.alpha(Theme.chipHover, 0)
                                     active: root.mode === modelData.key
                                     hovered: modeTabHover.hovered
                                     bevel: 5
@@ -2137,7 +2138,8 @@ PanelWindow {
                             GlassCard {
                                 anchors.fill: parent
                                 radius: 13
-                                fill: Theme.chipHover
+                                // Sin cristal, en reposo no lleva fondo.
+                                fill: Qt.alpha(Theme.chipHover, 0)
                                 active: scopeChip.active
                                 hovered: scopeHover.hovered
                                 bevel: 4
@@ -2408,8 +2410,10 @@ PanelWindow {
                                         fill: Theme.chipHover
                                         active: letterButton.activeLetter
                                         hovered: letterHover.hovered
+                                        // El hover sólo se marca con cristal.
                                         opacity: letterButton.activeLetter
-                                            || letterHover.hovered ? 1 : 0
+                                            || (Theme.liquidGlass
+                                                && letterHover.hovered) ? 1 : 0
                                         visible: opacity > 0
                                         bevel: 3
                                     }

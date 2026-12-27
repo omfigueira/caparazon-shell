@@ -1536,6 +1536,7 @@ Item {
                                 anchors.fill: parent
                                 radius: Theme.radius
                                 fill: Qt.alpha(Theme.chip, 0.86)
+                                hoverFill: Qt.alpha(Theme.chipHover, 0.94)
                                 hovered: insightHover.hovered
                             }
 
@@ -1817,6 +1818,7 @@ Item {
                                 anchors.fill: parent
                                 radius: Theme.radius
                                 fill: Qt.alpha(Theme.chip, 0.86)
+                                hoverFill: Qt.alpha(Theme.chipHover, 0.94)
                                 hovered: phraseHover.hovered
                             }
 
@@ -2147,20 +2149,39 @@ Item {
                         anchors.margins: 12
                         height: 36
 
-                        GlassCard {
+                        Item {
                             id: recordPill
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             width: 52
                             height: 30
-                            radius: 15
                             enabled: root.recordAvailable
                             opacity: root.recordAvailable ? 1 : 0.5
-                            bevel: 6
-                            fill: root.recording
-                                ? Qt.alpha(Theme.m3ErrorContainer, 0.88)
-                                : Qt.alpha(Theme.chip, 0.86)
-                            hovered: recordHover.hovered
+
+                            // El cristal va detrás de los iconos, no como su
+                            // padre: el shader los taparía.
+                            GlassCard {
+                                anchors.fill: parent
+                                radius: 15
+                                bevel: 6
+                                fill: root.recording
+                                    ? Qt.alpha(Theme.m3ErrorContainer, 0.88)
+                                    : Qt.alpha(Theme.chip, 0.86)
+                                hoverFill: root.recording
+                                    ? Qt.alpha(Theme.m3ErrorContainer, 0.96)
+                                    : Qt.alpha(Theme.chipHover, 0.94)
+                                hovered: recordHover.hovered
+                            }
+
+                            // El shader ignora `fill`: con cristal, el rojo de
+                            // grabar es un velo encima.
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 15
+                                visible: Theme.liquidGlass && root.recording
+                                color: Qt.alpha(Theme.m3ErrorContainer,
+                                    recordHover.hovered ? 0.80 : 0.70)
+                            }
 
                             HoverHandler {
                                 id: recordHover

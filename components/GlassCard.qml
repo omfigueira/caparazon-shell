@@ -11,7 +11,8 @@ import "../theme"
   de énfasis y bastante menos transparentes (`veil` alto) para que conserven
   el color actual y la lectura. Fuera de Liquid Glass pintan el relleno
   plano de siempre (`fill`/`active`/`hovered`), así que el resto de estilos
-  no cambia.
+  no cambia. Quien tenga su propio tono de hover lo pasa con
+  `hoverFill`/`activeHoverFill`.
 */
 Rectangle {
     id: root
@@ -22,6 +23,9 @@ Rectangle {
     // Estados que las tarjetas planas ya reflejaban en su color.
     property bool active: false
     property bool hovered: false
+    // Tonos planos al pasar el puntero, en reposo y activa.
+    property color hoverFill: Theme.chipHover
+    property color activeHoverFill: Theme.m3Primary
     // Velo extra para estados propios de quien usa la tarjeta.
     property real lift: 0.0
     // Cristal interior: bisel algo más fino que el exterior, brillo
@@ -39,8 +43,9 @@ Rectangle {
     // color no se ve); el acento lo pone el propio shader.
     color: root.glass
         ? Theme.m3SurfaceContainer
-        : (root.active ? Theme.m3Primary
-            : (root.hovered ? Theme.chipHover : root.fill))
+        : (root.hovered
+            ? (root.active ? root.activeHoverFill : root.hoverFill)
+            : (root.active ? Theme.m3Primary : root.fill))
 
     Behavior on color {
         enabled: !root.glass

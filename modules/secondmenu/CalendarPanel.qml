@@ -276,7 +276,7 @@ Item {
                             GlassCard {
                                 anchors.fill: parent
                                 radius: 12
-                                fill: Theme.chipHover
+                                fill: Qt.alpha(Theme.chipHover, 0.7)
                                 hovered: todayHover.hovered
                                 bevel: 4
                             }
@@ -441,7 +441,12 @@ Item {
                                             anchors.fill: parent
                                             anchors.margins: 2
                                             radius: 10
-                                            fill: Theme.chipHover
+                                            fill: cellItem.today
+                                                ? Qt.alpha(Theme.m3Primary, 0.18)
+                                                : Qt.alpha(Theme.chipHover, 0.55)
+                                            hoverFill: cellItem.today
+                                                ? Qt.alpha(Theme.m3Primary, 0.18)
+                                                : Theme.chipHover
                                             active: cellItem.selected
                                             hovered: cellHover.hovered
                                                 && cellItem.cell.current

@@ -22,15 +22,17 @@ Item {
     implicitWidth: 36
     implicitHeight: 32
 
-    // La selección y el hover se pintan en dos capas: así el tono cambia de
-    // golpe (m3Primary / chipHover) y lo que se anima es la opacidad. Animar
-    // el color pasando por "transparent" ennegrecía el fondo a mitad de fundido.
-    // Fondo de cristal: el seleccionado usa el acento claro con icono
-    // oscuro; el hover, vidrio oscuro teñido. Misma capa para ambos.
+    // La selección y el hover comparten capa y aparecen animando la opacidad:
+    // animar el color pasando por "transparent" ennegrecía el fondo a mitad
+    // de fundido. Con cristal, el seleccionado usa el acento claro con icono
+    // oscuro y el hover, vidrio oscuro teñido; sin cristal, la píldora es
+    // m3Primary / chipHover y el icono conserva su tinte de siempre.
     GlassCard {
         anchors.fill: parent
         radius: 11
         fill: Theme.chipHover
+        // Sin cristal, el logo sin tinte también se selecciona con el acento.
+        hoverFill: root.selected ? Theme.m3Primary : Theme.chipHover
         active: root.selected && root.tint
         hovered: hover.hovered || (root.selected && !root.tint)
         opacity: root.selected || hover.hovered ? 1 : 0
@@ -55,7 +57,7 @@ Item {
         layer.enabled: root.tint
         layer.effect: MultiEffect {
             colorization: 1.0
-            colorizationColor: root.selected
+            colorizationColor: Theme.liquidGlass && root.selected
                 ? Theme.m3OnPrimary
                 : (hover.hovered ? Theme.iconTintHover : Theme.iconTintMuted)
         }
@@ -65,7 +67,7 @@ Item {
         anchors.centerIn: parent
         visible: root.glyph !== ""
         text: root.glyph
-        color: root.selected
+        color: Theme.liquidGlass && root.selected
             ? Theme.m3OnPrimary
             : (hover.hovered ? Theme.iconTintHover : Theme.iconTintMuted)
         font.family: Theme.fontJP

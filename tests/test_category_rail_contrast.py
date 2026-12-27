@@ -72,24 +72,37 @@ def test_the_category_rail_has_no_border(menu: Path) -> None:
     assert "border.color" not in properties
 
 
+def assert_selection_only_tints_with_glass(tint: str) -> None:
+    """La selección cambia el tinte sólo con cristal, y a m3OnPrimary."""
+    condition, _, rest = tint.partition("?")
+    selected, _, normal = rest.partition(":")
+
+    assert condition.strip() == "Theme.liquidGlass && root.selected"
+    assert selected.strip() == "Theme.m3OnPrimary"
+    # La rama que ven los demás estilos no sabe nada de la selección.
+    assert "selected" not in normal
+    assert "m3OnPrimary" not in normal
+    assert "hover.hovered ? Theme.iconTintHover : Theme.iconTintMuted" in normal
+
+
 def test_the_selected_category_icon_keeps_the_default_tint() -> None:
-    """La selección no re-tiñe el icono: se queda en su gris de siempre."""
+    """Sin cristal, la selección no re-tiñe el icono: sigue en su gris."""
     contents = RAIL_BUTTON.read_text(encoding="utf-8")
     tint = re.search(r"colorizationColor:(.*?)\n\s*\}", contents, re.DOTALL)
 
     assert tint is not None
-    assert "selected" not in tint.group(1)
-    assert "Theme.iconTintMuted" in tint.group(1)
+    assert_selection_only_tints_with_glass(tint.group(1))
 
 
 def test_the_rail_glyph_uses_the_icon_tint() -> None:
     """El kanji del raíl se tiñe como el icono, no como la selección."""
     contents = RAIL_BUTTON.read_text(encoding="utf-8")
-    glyph = re.search(r"text:\s*root\.glyph(.*?)\n\s*\}", contents, re.DOTALL)
+    glyph = re.search(
+        r"text:\s*root\.glyph\s*color:(.*?)\n\s*font\.", contents, re.DOTALL
+    )
 
     assert glyph is not None
-    assert "Theme.iconTintMuted" in glyph.group(1)
-    assert "selected" not in glyph.group(1)
+    assert_selection_only_tints_with_glass(glyph.group(1))
 
 
 def test_the_selected_category_pill_keeps_the_accent() -> None:
