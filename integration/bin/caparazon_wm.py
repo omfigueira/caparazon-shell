@@ -31,14 +31,12 @@ Detección: NIRI_SOCKET → busctl org.kde.KWin → niri msg version → kwin.
 
 from __future__ import annotations
 
-import hashlib
 import importlib
 import json
 import os
 import re
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import time
@@ -57,6 +55,9 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 BUS_KWIN = "org.kde.KWin"
+
+# Las @dataclass de este módulo van sin slots=True: con él, dataclasses importa
+# inspect y crea cada clase dos veces, unos 3 ms más en cada llamada.
 
 
 def run(cmd: list[str], *, timeout: float = 10.0) -> subprocess.CompletedProcess[str]:
@@ -543,6 +544,8 @@ def windows_cache_path() -> Path:
 
 
 def windows_cache_signature(path: Path | None = None) -> str:
+    import hashlib  # sólo lo usa watch-windows
+
     target = path if path is not None else windows_cache_path()
     try:
         return hashlib.sha256(target.read_bytes()).hexdigest()
@@ -935,7 +938,7 @@ class PowerProfileBackend(StrEnum):
     NONE = "none"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class PowerProfileState:
     """Perfil energético activo y los perfiles que el motor ofrece."""
 
@@ -1144,7 +1147,7 @@ _DDC_BRIGHTNESS = re.compile(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class BrightnessDisplay:
     """Monitor DDC/CI válido y su bus I2C."""
 
@@ -1161,7 +1164,7 @@ class BrightnessDisplay:
         return self.connector or self.bus
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class BrightnessState:
     """Estado del brillo DDC/CI del primer monitor válido."""
 
@@ -2161,6 +2164,8 @@ def _record_status_document(state: Mapping[str, Any]) -> dict[str, Any]:
 
 def _record_ipc(state: Mapping[str, Any], name: str, data: Any = None) -> bool:
     """Envía una orden por el socket IPC de GPU Screen Recorder."""
+    import socket  # sólo lo usan las órdenes de grabación
+
     socket_path = state.get("socket")
     if not isinstance(socket_path, str) or not socket_path:
         return False
@@ -2268,7 +2273,7 @@ _QS_ICON_THEME_ENTRY = re.compile(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class IconThemeState:
     """Tema configurado y los temas que hay instalados."""
 
@@ -2584,7 +2589,7 @@ DEFAULT_CURSOR_THEME: Final[str] = "breeze_cursors"
 _CURSOR_THEME_ENTRY = re.compile(r'xcursor-theme\s+(?:"([^"]*)"|([^\s;}]+))')
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class CursorThemeState:
     """Tema de cursor configurado y los Xcursor instalados."""
 
@@ -2875,7 +2880,7 @@ KEYBOARD_LAYOUTS: Final[tuple[dict[str, Any], ...]] = (
 )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class KeyboardLayoutState:
     """Idioma de teclado configurado y catálogo disponible."""
 
@@ -3243,7 +3248,7 @@ _CENTER_FOCUSED_ENTRY = re.compile(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class WindowStyleState:
     """Ajustes visuales de las ventanas que niri guarda en su config."""
 
@@ -3268,7 +3273,7 @@ class WindowStyleState:
         return json.dumps(self.as_dict())
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class WindowBehaviorState:
     """Ajustes de comportamiento de las ventanas que niri guarda en su config."""
 
@@ -4025,7 +4030,7 @@ def window_behavior_apply(assignments: list[str]) -> int:
 # --- configuración de outputs -------------------------------------------------
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class OutputBlock:
     """Bloque `output` persistido en config.d/15-outputs.kdl."""
 
@@ -4261,7 +4266,7 @@ def foreign_output_files(root: Path) -> list[Path]:
     return [path for path in order if find_output_blocks("\n".join(grouped[path]))]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class MonitorOutputState:
     """Estado serializable de una salida conectada."""
 
@@ -4298,7 +4303,7 @@ class MonitorOutputState:
         return json.dumps(self.as_dict())
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class MonitorState:
     """Estado completo del subcomando `monitors`."""
 
@@ -4580,7 +4585,7 @@ APP_THEME_APP_OUTPUTS: Final[dict[str, str]] = {
 }
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class AppThemePaths:
     home: Path
     config_home: Path
@@ -4667,7 +4672,7 @@ class AppThemeError(RuntimeError):
     pass
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class AppThemeEngine:
     accent: ModuleType
     matugen: ModuleType
@@ -4778,7 +4783,7 @@ def app_theme_render_config(
     return rendered
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class AppThemeToken:
     name: str
     hex: str
@@ -4787,7 +4792,7 @@ class AppThemeToken:
         return {"name": self.name, "hex": self.hex}
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class AppThemeState:
     style: str
     selected: str
