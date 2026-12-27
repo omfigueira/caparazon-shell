@@ -21,6 +21,8 @@ from test_theme_install_contract import (
     run_git,
 )
 
+pytestmark = pytest.mark.needs_sandbox
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 INSTALLER = REPOSITORY_ROOT / "install.sh"
 SHORTCUTS = (

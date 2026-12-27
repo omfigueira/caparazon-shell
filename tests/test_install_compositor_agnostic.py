@@ -69,6 +69,7 @@ def test_the_autostart_entry_is_not_restricted_to_kde() -> None:
     assert "OnlyShowIn=KDE" not in contents
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_asks_before_copying_the_niri_dotfile(tmp_path: Path) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash no disponible")
@@ -81,6 +82,7 @@ def test_the_installer_asks_before_copying_the_niri_dotfile(tmp_path: Path) -> N
     assert not (tmp_path / "home" / ".config" / "niri" / "config.kdl").exists()
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_copies_the_niri_dotfile_when_approved(tmp_path: Path) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash no disponible")
@@ -94,6 +96,7 @@ def test_the_installer_copies_the_niri_dotfile_when_approved(tmp_path: Path) -> 
     assert copied.read_text(encoding="utf-8") == NIRI_CONFIG.read_text(encoding="utf-8")
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_works_on_niri_without_kde_tools(tmp_path: Path) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash no disponible")
@@ -118,6 +121,7 @@ def test_the_installer_works_on_niri_without_kde_tools(tmp_path: Path) -> None:
     assert not (home / ".local" / "share" / "accent-theme").exists()
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_works_on_plasma_without_niri(tmp_path: Path) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash no disponible")
@@ -140,6 +144,7 @@ def test_the_installer_works_on_plasma_without_niri(tmp_path: Path) -> None:
         assert "dotfile de niri a" not in result.stdout
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_warns_when_niri_has_no_power_profiles_daemon(
     tmp_path: Path,
 ) -> None:
@@ -155,6 +160,7 @@ def test_the_installer_warns_when_niri_has_no_power_profiles_daemon(
     assert "power-profiles-daemon" in result.stdout
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_warns_when_niri_has_no_playerctl(tmp_path: Path) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash no disponible")
@@ -168,6 +174,7 @@ def test_the_installer_warns_when_niri_has_no_playerctl(tmp_path: Path) -> None:
     assert "playerctl" in result.stdout
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_warns_when_niri_has_no_waywallen_layer_shell(
     tmp_path: Path,
 ) -> None:
@@ -232,6 +239,7 @@ def niri_config_tree(home: Path) -> str:
     return "\n".join(parts)
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_sets_an_installed_icon_theme_on_niri(
     tmp_path: Path,
 ) -> None:
@@ -250,6 +258,7 @@ def test_the_installer_sets_an_installed_icon_theme_on_niri(
     assert state["current"] in state["themes"]
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_replaces_an_icon_theme_that_is_not_installed(
     tmp_path: Path,
 ) -> None:
@@ -274,6 +283,7 @@ def test_the_installer_replaces_an_icon_theme_that_is_not_installed(
     assert state["configured"] is True
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_replaces_a_missing_theme_in_an_included_snippet(
     tmp_path: Path,
 ) -> None:
@@ -306,6 +316,7 @@ def test_the_installer_replaces_a_missing_theme_in_an_included_snippet(
     assert state["current"] in state["themes"]
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_respects_the_theme_in_an_included_snippet(
     tmp_path: Path,
 ) -> None:
@@ -333,6 +344,7 @@ def test_the_installer_respects_the_theme_in_an_included_snippet(
     assert "Papirus-Dark" not in (niri / "config.kdl").read_text(encoding="utf-8")
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_keeps_the_icon_theme_the_user_already_has(
     tmp_path: Path,
 ) -> None:
@@ -354,6 +366,7 @@ def test_the_installer_keeps_the_icon_theme_the_user_already_has(
     assert "Papirus-Dark" not in written
 
 
+@pytest.mark.needs_sandbox
 def test_the_installer_does_not_touch_the_icon_theme_on_plasma(
     tmp_path: Path,
 ) -> None:
@@ -374,6 +387,7 @@ def test_the_installer_does_not_touch_the_icon_theme_on_plasma(
     assert "CAPARAZON_ICON_THEME" not in config.read_text(encoding="utf-8")
 
 
+@pytest.mark.needs_sandbox
 @pytest.mark.parametrize(
     ("system", "manager"), [("fedora", "dnf install"), ("pika", "apt install")]
 )
@@ -396,6 +410,7 @@ def test_the_installer_mentions_papirus_only_when_it_is_missing(
         assert f"sudo {manager} papirus-icon-theme" in result.stdout
 
 
+@pytest.mark.needs_sandbox
 def test_installer_copies_app_theme_assets_on_niri(tmp_path: Path) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash no disponible")
@@ -409,6 +424,7 @@ def test_installer_copies_app_theme_assets_on_niri(tmp_path: Path) -> None:
     assert (target / "templates.d" / "caparazon-app-gtk3.toml").is_file()
 
 
+@pytest.mark.needs_sandbox
 def test_installer_does_not_register_app_theme_templates(tmp_path: Path) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash no disponible")
@@ -448,6 +464,7 @@ def test_the_installed_cli_is_not_older_than_the_repo() -> None:
         )
 
 
+@pytest.mark.needs_sandbox
 def test_the_installed_service_points_to_an_executable_launcher(tmp_path: Path) -> None:
     """El ExecStart debe existir y ser ejecutable.
 

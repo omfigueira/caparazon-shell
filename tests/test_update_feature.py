@@ -7,6 +7,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import pytest
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 CHECK_SCRIPT = REPOSITORY_ROOT / "integration" / "bin" / "caparazon-update-check.sh"
 UPDATE_SCRIPT = REPOSITORY_ROOT / "integration" / "bin" / "caparazon-update.sh"
@@ -112,6 +114,7 @@ def test_check_reports_offline(tmp_path: Path) -> None:
     assert check(work) == "offline"
 
 
+@pytest.mark.needs_sandbox
 def test_update_refuses_dirty_repo(tmp_path: Path) -> None:
     seed, work = build_clone(tmp_path)
     push_new_commit(seed)
@@ -257,6 +260,7 @@ esac""",
     return result.returncode, calls.read_text() if calls.exists() else "", log
 
 
+@pytest.mark.needs_sandbox
 def test_update_restarts_the_service_and_checks_it(tmp_path: Path) -> None:
     code, calls, _ = run_update(tmp_path, cgroup="caparazon-update.service")
 
@@ -270,6 +274,7 @@ def test_update_restarts_the_service_and_checks_it(tmp_path: Path) -> None:
     assert "setsid" not in calls
 
 
+@pytest.mark.needs_sandbox
 def test_update_reports_a_service_that_does_not_start(tmp_path: Path) -> None:
     code, calls, log = run_update(tmp_path, state="failed")
 
@@ -278,6 +283,7 @@ def test_update_reports_a_service_that_does_not_start(tmp_path: Path) -> None:
     assert "setsid" not in calls
 
 
+@pytest.mark.needs_sandbox
 def test_update_launches_by_hand_only_without_service(tmp_path: Path) -> None:
     code, calls, _ = run_update(tmp_path, state="no-existe")
 
@@ -286,6 +292,7 @@ def test_update_launches_by_hand_only_without_service(tmp_path: Path) -> None:
     assert "setsid quickshell -p /shell/de/prueba" in calls
 
 
+@pytest.mark.needs_sandbox
 def test_update_survives_restarting_its_own_cgroup(tmp_path: Path) -> None:
     """Lanzado sin systemd-run vive en el servicio, que se para al reiniciar."""
     code, calls, _ = run_update(tmp_path, cgroup="caparazon-shell.service")
@@ -294,6 +301,7 @@ def test_update_survives_restarting_its_own_cgroup(tmp_path: Path) -> None:
     assert "--no-block restart caparazon-shell.service" in calls
 
 
+@pytest.mark.needs_sandbox
 def test_update_tells_a_busy_lock_from_a_broken_one(tmp_path: Path) -> None:
     busy = tmp_path / "ocupado"
     broken = tmp_path / "roto"

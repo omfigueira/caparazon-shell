@@ -34,6 +34,8 @@ from test_install_rollback import (  # noqa: F401
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+pytestmark = pytest.mark.needs_sandbox
+
 TOOL = REPOSITORY_ROOT / "integration/install/paneles.py"
 APPLETS = "plasma-org.kde.plasma.desktop-appletsrc"
 

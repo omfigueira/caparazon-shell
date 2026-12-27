@@ -951,7 +951,7 @@ caparazon-shell/
 │   └── profile/           # avatar y nombre del usuario
 ├── theme/                 # tokens Material 3, paletas y estilos
 ├── components/            # piezas visuales compartidas
-├── scripts/               # lanzador de la shell, reparación, sonidos, lyrics
+├── scripts/               # lanzador de la shell, reparación, sonidos, lyrics, tests
 ├── integration/
 │   ├── bin/               # caparazon-wm, guardián, actualizador, IPC
 │   ├── kwin/              # scripts de KWin (ventanas y escritorios)
@@ -1010,14 +1010,18 @@ journalctl --user -f _COMM=quickshell
 El repositorio es la fuente de verdad: edita y commitea aquí. El instalador
 respeta una copia existente y no crea una segunda.
 
-Tests con pytest (venv en `.venv`, utilidades con `uv`):
+Tests con pytest (venv en `.venv`, utilidades con `uv`; necesita `bubblewrap`):
 
 ```bash
-uv run pytest -q                     # suite completa
-.venv/bin/pytest tests/test_menus_animacion.py -q   # un archivo
+uv sync                              # crea .venv
+scripts/run-tests                    # suite completa, en paralelo
+scripts/run-tests tests/test_menus_animacion.py -q  # un archivo
 uv run ruff check                    # lint de Python
 niri validate -c integration/niri/config.kdl        # dotfile de niri
 ```
+
+`scripts/run-tests` aísla los tests de tu sesión: algunos ejecutan el
+instalador, que para plasmashell. Con `pytest` a secas, esos se omiten.
 
 ## Créditos
 

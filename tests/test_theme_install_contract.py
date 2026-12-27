@@ -292,6 +292,7 @@ def run_installer(
     )
 
 
+@pytest.mark.needs_sandbox
 def test_installer_does_not_duplicate_an_existing_shell(tmp_path: Path) -> None:
     if shutil.which("git") is None:
         pytest.skip("git no disponible")
@@ -327,6 +328,7 @@ def test_installer_does_not_duplicate_an_existing_shell(tmp_path: Path) -> None:
     assert str(existing) in unit
 
 
+@pytest.mark.needs_sandbox
 def test_installer_removes_stale_autostart_entries(tmp_path: Path) -> None:
     """Un resto del ``.desktop`` en autostart abre una segunda shell."""
     if shutil.which("git") is None:
@@ -345,6 +347,7 @@ def test_installer_removes_stale_autostart_entries(tmp_path: Path) -> None:
     assert not stale.exists()
 
 
+@pytest.mark.needs_sandbox
 def test_installer_registers_the_global_menu_shortcut(tmp_path: Path) -> None:
     if shutil.which("git") is None:
         pytest.skip("git no disponible")
@@ -367,6 +370,7 @@ def test_installer_registers_the_global_menu_shortcut(tmp_path: Path) -> None:
     assert "_launch=Meta" in shortcuts
 
 
+@pytest.mark.needs_sandbox
 def test_installer_frees_meta_from_the_plasma_launcher(tmp_path: Path) -> None:
     """Meta no puede estar en dos acciones: KGlobalAccel no dispara ninguna."""
     if shutil.which("git") is None:
@@ -394,6 +398,7 @@ def test_installer_frees_meta_from_the_plasma_launcher(tmp_path: Path) -> None:
     assert "other action=Ctrl+Space,Ctrl+Space,Otra" in content
 
 
+@pytest.mark.needs_sandbox
 def test_installer_keeps_a_custom_plasma_launcher_shortcut(tmp_path: Path) -> None:
     """Si el lanzador ya no usa Meta, no se le cambia el atajo."""
     if shutil.which("git") is None:
@@ -672,6 +677,7 @@ def test_palette_read_errors_are_visible() -> None:
     assert 'property string surface: "#141218"' in contents
 
 
+@pytest.mark.needs_sandbox
 def test_isolated_install_registers_the_palette(tmp_path: Path) -> None:
     if shutil.which("git") is None:
         pytest.skip("git no disponible")
@@ -713,6 +719,7 @@ def test_isolated_install_registers_the_palette(tmp_path: Path) -> None:
     ).is_dir()
 
 
+@pytest.mark.needs_sandbox
 def test_isolated_uninstall_removes_the_registration(tmp_path: Path) -> None:
     if shutil.which("git") is None:
         pytest.skip("git no disponible")

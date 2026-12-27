@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Pasa los tests aislados de la sesión.
+#
+#   scripts/run-tests                      suite completa, en paralelo
+#   scripts/run-tests tests/test_gcal.py   argumentos para pytest, en serie
+#
+# Algunos tests ejecutan el instalador, que busca plasmashell entre los procesos
+# y lo para. Aquí todo corre con bubblewrap: procesos, red, /tmp, /run/user y
+# HOME propios, y el resto del disco en sólo lectura. Sin él no se ejecuta nada.
+#
+# Usa el Python de $CAPARAZON_PYTHON, el de .venv o el activo, en ese orden.
+set -u
+
+repo="$(cd "$(dirname "$0")/.." && pwd -P)"
+runtime="/run/user/$(id -u)"
+
+# test_install_panels.py para cualquier plasmashell que vea, también el falso de
+# otro test: se reparte en varios sandboxes, nunca con xdist dentro de uno.
+PANELS=tests/test_install_panels.py
+# Corta el instalador a ciertos segundos: con la máquina cargada falla.
+TIMED=tests/test_install_rollback.py::test_any_cut_is_recovered_by_uninstalling
+MAX_JOBS=20
+
+die() {
+    printf 'run-tests: %s\n' "$@" >&2
+    exit 2
+}
+
+command -v bwrap >/dev/null 2>&1 || die \
+    "falta bubblewrap, y sin él los tests podrían cerrar tu plasmashell." \
+    "Instálalo con: sudo dnf install bubblewrap   (o sudo apt install bubblewrap)"
+
+python="${CAPARAZON_PYTHON:-}"
+if [ -z "$python" ]; then
+    python="$repo/.venv/bin/python"
+    [ -x "$python" ] || python=python3
+fi
+# Ruta real del intérprete (puede ser un atajo de pyenv) y carpeta de su entorno.
+found="$("$python" -c 'import sys; print(sys.executable, sys.prefix, sep="\n")')" \
+    || die "no se puede ejecutar Python: $python"
+python="${found%%$'\n'*}"
+prefix="${found#*$'\n'}"
+for module in pytest xdist; do
+    "$python" -c "import $module" 2>/dev/null || die \
+        "a $python le falta $module." \
+        "Con uv: uv sync   (crea .venv con todo lo necesario)" \
+        "Sin uv: python3 -m venv .venv && .venv/bin/pip install pytest pytest-xdist python-dateutil"
+done
+
+path="$(dirname "$python")"
+if node="$(command -v node)"; then path="$path:$(dirname "$node")"; fi
+
+# Algunos tests del lanzador miran si existen los sockets de la pantalla.
+# shellcheck disable=SC2016
+INIT='import os, socket, sys
+for path in (sys.argv[1] + "/wayland-0", "/tmp/.X11-unix/X0"):
+    socket.socket(socket.AF_UNIX).bind(path)
+os.execv(sys.executable, [sys.executable, "-m", "pytest", *sys.argv[2:]])'
+
+# Sustituye al proceso: llámalo entre paréntesis o en segundo plano. El repo y
+# el entorno se montan al final por si están en /tmp.
+sandbox() {
+    exec bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run/user \
+        --dir /tmp/home --dir /tmp/.X11-unix \
+        --dir "$runtime" --chmod 0700 "$runtime" --dir "$runtime/systemd" \
+        --ro-bind "$prefix" "$prefix" --ro-bind "$repo" "$repo" \
+        --unshare-pid --unshare-net --unshare-ipc --die-with-parent --chdir "$repo" \
+        --clearenv --setenv HOME /tmp/home --setenv USER "$(id -un)" \
+        --setenv XDG_RUNTIME_DIR "$runtime" --setenv WAYLAND_DISPLAY wayland-0 \
+        --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/nonexistent/bus \
+        --setenv LANG "${LANG:-C.UTF-8}" --setenv TERM dumb \
+        --setenv PYTHONDONTWRITEBYTECODE 1 --setenv CAPARAZON_TEST_SANDBOX 1 \
+        --setenv PATH "$path:/usr/bin:/usr/sbin:/bin" \
+        "$python" -c "$INIT" "$runtime" -p no:cacheprovider --basetemp=/tmp/p "$@"
+}
+
+[ "$#" -eq 0 ] || sandbox "$@"
+
+# --- suite completa ----------------------------------------------------------
+
+jobs="$(nproc)"
+[ "$jobs" -le "$MAX_JOBS" ] || jobs=$MAX_JOBS
+workers=$(( jobs * 3 / 5 ))
+[ "$workers" -ge 1 ] || workers=1
+boxes=$(( jobs * 9 / 20 ))
+[ "$boxes" -ge 1 ] || boxes=1
+
+logs="$(mktemp -d)"
+pids=()
+# En segundo plano ignoran Ctrl+C: hay que pararlos a mano.
+cleanup() {
+    [ "${#pids[@]}" -eq 0 ] || kill "${pids[@]}" 2>/dev/null
+    rm -rf "$logs"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+if ! (sandbox --collect-only -q "$PANELS") > "$logs/lista" 2>&1; then
+    cat "$logs/lista"
+    die "no se pueden recoger los tests de $PANELS"
+fi
+mapfile -t ids < <(grep '::' "$logs/lista")
+[ "${#ids[@]}" -gt 0 ] || die "$PANELS no tiene tests"
+[ "$boxes" -le "${#ids[@]}" ] || boxes=${#ids[@]}
+
+echo "Suite completa: $workers procesos y $boxes sandboxes de paneles (unos minutos)..."
+names=()
+for ((box = 0; box < boxes; box++)); do
+    mine=()
+    for ((i = box; i < ${#ids[@]}; i += boxes)); do mine+=("${ids[i]}"); done
+    sandbox "${mine[@]}" > "$logs/paneles-$box" 2>&1 &
+    pids+=($!)
+    names+=("paneles-$box")
+done
+sandbox -n "$workers" --ignore="$PANELS" --deselect="$TIMED" > "$logs/resto" 2>&1 &
+pids+=($!)
+names+=(resto)
+
+failed=()
+for i in "${!pids[@]}"; do
+    wait "${pids[i]}" || failed+=("${names[i]}")
+done
+pids=()
+sandbox "$TIMED" > "$logs/cortes" 2>&1 &
+pids=($!)
+wait "${pids[0]}" || failed+=(cortes)
+pids=()
+names+=(cortes)
+
+for name in "${failed[@]}"; do
+    printf '\n##### %s\n' "$name"
+    cat "$logs/$name"
+done
+
+echo
+echo "=== Resumen"
+for name in "${names[@]}"; do
+    grep -E '^(FAILED|ERROR|SKIPPED) ' "$logs/$name"
+done
+for name in "${names[@]}"; do
+    tail -n 1 "$logs/$name"
+done | grep -oE '[0-9]+ (passed|failed|skipped|errors?|xfailed|xpassed)' \
+    | awk '{ sub(/^errors$/, "error", $2); total[$2] += $1 }
+           END { for (kind in total) printf "%s %d  ", kind, total[kind]; print "" }'
+if [ "${#failed[@]}" -gt 0 ]; then
+    echo "HAY FALLOS (${failed[*]}), en $SECONDS s"
+    exit 1
+fi
+echo "Todo bien, en $SECONDS s"
