@@ -91,9 +91,14 @@ def test_the_dashboard_uses_theme_tokens_instead_of_the_proposal_palette() -> No
     assert "Theme.m3Primary" in contents
     assert "Theme.m3SurfaceContainer" in contents
     assert "Theme.textDim" in contents
-    assert "color: Theme.chip" in CARD.read_text(encoding="utf-8")
+    card = CARD.read_text(encoding="utf-8")
+    background = card[card.index("GlassCard {"):card.index("id: header")]
+    assert "anchors.fill: parent" in background
+    assert "radius: root.radius" in background
+    assert "fill: Theme.chip\n" in background
     for hard_coded_color in ("#9333ea", "#a855f7", "#121214", "#1b1b1f"):
         assert hard_coded_color not in contents
+        assert hard_coded_color not in card
 
 
 def test_the_new_components_are_small_and_reusable() -> None:

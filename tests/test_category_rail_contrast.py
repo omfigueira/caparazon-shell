@@ -22,6 +22,8 @@ APP_MENU = REPOSITORY_ROOT / "modules" / "appmenu" / "AppMenu.qml"
 SECOND_MENU = REPOSITORY_ROOT / "modules" / "secondmenu" / "SecondMenu.qml"
 RAIL_BUTTON = REPOSITORY_ROOT / "modules" / "appmenu" / "RailButton.qml"
 
+GLASS_CARD = REPOSITORY_ROOT / "components" / "GlassCard.qml"
+
 RAIL_PROPERTIES = re.compile(r"id:\s*rail\b[^\n]*\n(.*?)\n\s*Column\s*\{", re.DOTALL)
 
 
@@ -46,8 +48,19 @@ def test_the_category_rail_does_not_use_the_lowest_surface(menu: Path) -> None:
 def test_the_category_rail_is_a_raised_container(menu: Path) -> None:
     """El raíl se apoya en un tono de superficie por encima de la tarjeta."""
     properties = rail_properties(menu)
+    card = GLASS_CARD.read_text(encoding="utf-8")
 
-    assert "color: Theme.chip" in properties
+    # El tono lo pone la GlassCard del fondo, que cubre todo el raíl.
+    background = properties[properties.index("GlassCard {"):]
+    assert "anchors.fill: parent" in background
+    assert "radius: rail.radius" in background
+    assert re.search(r"\bfill: Theme\.chip\n", background) is not None
+    # Sin cristal, GlassCard pinta ese relleno tal cual.
+    flat = re.search(
+        r"color: root\.glass\s*\? Theme\.\w+\s*:(.*?)\n\s*\n", card, re.DOTALL
+    )
+    assert flat is not None
+    assert "root.fill" in flat.group(1)
 
 
 @pytest.mark.parametrize("menu", [APP_MENU, SECOND_MENU], ids=lambda path: path.name)
@@ -82,10 +95,15 @@ def test_the_rail_glyph_uses_the_icon_tint() -> None:
 def test_the_selected_category_pill_keeps_the_accent() -> None:
     """La píldora de selección sigue siendo la de acento."""
     contents = RAIL_BUTTON.read_text(encoding="utf-8")
-    pill = re.search(
-        r"color:\s*(Theme\.\w+)\s*\n\s*opacity:\s*root\.selected",
-        contents,
-    )
+    pill = re.search(r"GlassCard \{(.*?)\n\s*\n", contents, re.DOTALL)
 
     assert pill is not None
-    assert pill.group(1) == "Theme.m3Primary"
+    # `active` es el acento de GlassCard. Un icono sin tinte (el logo de la
+    # distro) va sobre el tono de hover para conservar sus colores.
+    assert "active: root.selected && root.tint" in pill.group(1)
+    assert "(root.selected && !root.tint)" in pill.group(1)
+    assert "opacity: root.selected || hover.hovered ? 1 : 0" in pill.group(1)
+
+    card = GLASS_CARD.read_text(encoding="utf-8")
+    assert re.search(r"root\.active\s*\?[^:]*Theme\.m3Primary", card) is not None
+    assert "accentFill: root.active ? 1.0 : 0.0" in card

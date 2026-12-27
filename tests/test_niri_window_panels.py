@@ -121,15 +121,16 @@ def test_window_behavior_panel_has_the_two_instant_switches() -> None:
 
 
 def test_new_niri_components_are_reusable_and_token_driven() -> None:
-    for name in (
-        "DropdownChoice.qml",
-        "SettingSwitch.qml",
-        "SettingSlider.qml",
-        "StepperInput.qml",
+    # DropdownChoice creció al llevar fondos de cristal en botón, lista y flechas.
+    for name, limit in (
+        ("DropdownChoice.qml", 13_000),
+        ("SettingSwitch.qml", 12_000),
+        ("SettingSlider.qml", 12_000),
+        ("StepperInput.qml", 12_000),
     ):
         path = SECOND_MENU / name
         assert path.is_file()
-        assert path.stat().st_size < 12_000
+        assert path.stat().st_size < limit
         contents = path.read_text(encoding="utf-8")
         assert "Theme.m3Primary" in contents or "Theme.text" in contents
         assert "QtQuick.Controls" not in contents
@@ -188,8 +189,13 @@ def test_dropdown_follows_the_quick_settings_floating_menu_style() -> None:
     assert "Behavior on opacity" in dropdown
     assert "Behavior on scale" in dropdown
     assert "radius: Theme.radius + 4" in dropdown
-    assert "color: Theme.chip" in dropdown
-    assert "border.color: Theme.m3Outline" in dropdown
+    # El fondo de la lista es su GlassCard y el borde va aparte, encima.
+    floating = dropdown[dropdown.index("id: list\n"):]
+    background = floating[floating.index("GlassCard {"):floating.index("MouseArea {")]
+    assert "radius: list.radius" in background
+    assert "fill: Theme.chip\n" in background
+    assert "border.width: 1" in background
+    assert "border.color: Theme.m3Outline" in background
     assert "radius: root.compact ? 8 : 10" in dropdown
     assert "border.width: root.open ? 1 : 0" in dropdown
     assert (
@@ -286,7 +292,10 @@ def test_setting_switch_keeps_the_off_track_visible_without_neutral_border() -> 
     assert "color: root.value ? Theme.m3Primary : Theme.chip" in switch
     assert "Theme.m3OutlineVariant" not in switch
     assert "right: track.left" in switch
-    assert "color: Theme.chipHover" in switch
+    # La fila va un tono por encima del carril apagado, que es Theme.chip.
+    row = switch[switch.index("GlassCard {"):switch.index("Column {")]
+    assert "anchors.fill: parent" in row
+    assert "fill: Theme.chipHover" in row
 
     slider = (SECOND_MENU / "SettingSlider.qml").read_text(encoding="utf-8")
     assert "implicitHeight: root.compact ? 23 : 34" in slider

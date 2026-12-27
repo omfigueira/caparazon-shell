@@ -35,8 +35,12 @@ def test_the_app_tile_chip_animates_opacity_not_color() -> None:
     """El chip de la app se enciende y apaga con opacidad."""
     contents = APP_TILE.read_text(encoding="utf-8")
 
-    assert "color: Theme.chipHover" in contents
-    assert "opacity: root.active ? 1 : 0" in contents
+    chip = contents[contents.index("id: hoverPill"):contents.index("id: iconBox")]
+
+    # Relleno y hover son el mismo tono: al encenderse no hay color que animar.
+    assert "fill: Theme.chipHover" in chip
+    assert "hovered: root.active" in chip
+    assert "opacity: root.active ? 1 : 0" in chip
     assert "Behavior on opacity" in contents
 
 
@@ -133,13 +137,22 @@ def test_the_clipboard_preview_never_renders_rich_text() -> None:
     assert 'alt="([^"]*)"' in preview_body
 
 
-def test_the_rail_paints_selection_and_hover_in_two_layers() -> None:
-    """El raíl separa selección y hover para no mezclar tonos."""
+def test_the_rail_fades_selection_and_hover_with_opacity() -> None:
+    """Selección y hover comparten capa y se encienden con opacidad.
+
+    El color sólo va entre dos tonos opacos (acento y hover): ninguno de los
+    estados puede ser "transparent", que ennegrecía el fundido.
+    """
     contents = RAIL_BUTTON.read_text(encoding="utf-8")
 
-    assert "color: Theme.m3Primary" in contents
-    assert "opacity: root.selected ? 1 : 0" in contents
-    assert "opacity: !root.selected && hover.hovered ? 1 : 0" in contents
+    layer = contents[contents.index("GlassCard {"):contents.index("HoverHandler {")]
+
+    assert "fill: Theme.chipHover" in layer
+    assert "active: root.selected" in layer
+    assert "hovered: hover.hovered" in layer
+    assert "opacity: root.selected || hover.hovered ? 1 : 0" in layer
+    assert "Behavior on opacity" in layer
+    assert '"transparent"' not in layer
     assert behaviors(contents) == []
 
 

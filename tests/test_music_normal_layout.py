@@ -231,7 +231,12 @@ def test_progress_and_controls_share_one_pill_row() -> None:
 
     assert "height: 72" in controls
     assert "radius: 24" in controls
-    assert "color: Qt.alpha(Theme.chip, 0.72)" in controls
+    # El fondo translúcido es la GlassCard, detrás de la fila.
+    background = controls[
+        controls.index("GlassCard {"):controls.index("id: controlsRow")
+    ]
+    assert "radius: controlsCard.radius" in background
+    assert "fill: Qt.alpha(Theme.chip, 0.72)" in background
     assert "id: controlsRow" in controls
     assert "id: timeLeft" in controls
     assert "id: seek" in controls

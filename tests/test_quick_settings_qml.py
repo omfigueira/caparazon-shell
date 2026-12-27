@@ -31,12 +31,22 @@ BAR = REPOSITORY_ROOT / "modules" / "bar" / "Bar.qml"
 CHIP = REPOSITORY_ROOT / "modules" / "bar" / "NotificationChip.qml"
 SHELL = REPOSITORY_ROOT / "shell.qml"
 BAR_ICONS = REPOSITORY_ROOT / "modules" / "icons" / "BarIcons.js"
+GLASS_CARD = REPOSITORY_ROOT / "components" / "GlassCard.qml"
 NIRI_CONFIG = REPOSITORY_ROOT / "integration" / "niri" / "config.kdl"
 
 BASE_CATEGORIES = re.compile(
     r"baseCategories:\s*\[(.*?)\]",
     re.DOTALL,
 )
+
+
+def tile_background() -> str:
+    """Cuerpo de la GlassCard que hace de fondo de QuickTile."""
+    contents = TILE.read_text(encoding="utf-8")
+    match = re.search(r"\n    GlassCard \{(.*?)\n    \}", contents, re.DOTALL)
+
+    assert match is not None, "QuickTile.qml no tiene fondo"
+    return match.group(1)
 
 
 def base_categories() -> str:
@@ -207,10 +217,24 @@ def test_the_slider_carries_a_label() -> None:
 def test_the_tile_paints_its_active_state() -> None:
     contents = TILE.read_text(encoding="utf-8")
 
-    assert "Theme.m3Primary" in contents
     assert "Theme.m3OnPrimary" in contents
-    assert "Theme.chip" in contents
     assert "Theme.text" in contents
+    background = tile_background()
+    assert "fill: Theme.chip\n" in background
+    assert "active: root.accented" in background
+    assert "hovered: hover.hovered" in background
+
+    # Sin cristal, GlassCard pinta los colores de siempre: acento si está
+    # activa, el relleno si no. Con cristal el acento lo pone el shader.
+    card = GLASS_CARD.read_text(encoding="utf-8")
+    flat = re.search(
+        r"color: root\.glass\s*\? Theme\.\w+\s*:(.*?)\n\s*\n", card, re.DOTALL
+    )
+    assert flat is not None
+    assert re.search(r"root\.active\s*\?[^:]*Theme\.m3Primary", flat.group(1))
+    assert "root.hovered" in flat.group(1)
+    assert "root.fill" in flat.group(1)
+    assert "accentFill: root.active ? 1.0 : 0.0" in card
 
 
 def test_the_expandable_block_fades_its_content_in() -> None:
@@ -1251,7 +1275,9 @@ def test_an_unavailable_tile_is_not_painted_as_active() -> None:
     contents = TILE.read_text(encoding="utf-8")
 
     assert "readonly property bool accented: root.active && root.available" in contents
-    assert "color: root.accented" in contents
+    # El fondo de acento sigue a `accented`, nunca a `active` a secas.
+    assert "active: root.accented" in tile_background()
+    assert "root.active" not in tile_background()
     assert "opacity: root.available ? 1 : 0.5" in contents
 
 
