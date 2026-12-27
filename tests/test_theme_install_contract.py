@@ -575,7 +575,7 @@ def test_ghost_keeps_a_white_base_but_the_capsule_stands_out() -> None:
 
 
 def test_mamba_negra_is_oled_with_perla_accent_intensity() -> None:
-    """Mamba Negra: superficies de OLED y acentos saturados de Perla."""
+    """Mamba Negra: OLED con el fondo en negro puro y el acento de Perla."""
     oled = cast(
         "dict[str, str]",
         json.loads((THEME_DIR / "quickshell-oled.json").read_text(encoding="utf-8")),
@@ -592,10 +592,6 @@ def test_mamba_negra_is_oled_with_perla_accent_intensity() -> None:
     )
 
     surfaces = (
-        "surface",
-        "surfaceContainerLowest",
-        "surfaceContainerLow",
-        "surfaceContainer",
         "surfaceContainerHigh",
         "surfaceContainerHighest",
         "fgSurface",
@@ -604,6 +600,14 @@ def test_mamba_negra_is_oled_with_perla_accent_intensity() -> None:
         "outlineVariant",
     )
     assert all(mamba[key] == oled[key] for key in surfaces)
+    # Negro puro también en las superficies que OLED aclara: píxeles apagados.
+    black = (
+        "surface",
+        "surfaceContainerLowest",
+        "surfaceContainerLow",
+        "surfaceContainer",
+    )
+    assert all(mamba[key] == "#000000" for key in black)
     accent_keys = (
         "primary",
         "fgPrimary",
@@ -616,7 +620,6 @@ def test_mamba_negra_is_oled_with_perla_accent_intensity() -> None:
     # El acento es el de Perla (tono saturado), no el `.dark` de OLED.
     assert all(mamba[key] == perla[key] for key in accent_keys)
     assert mamba["primary"] == "{{colors.primary.light.hex}}"
-    assert mamba["surface"] == "#000000"
 
 
 def test_qml_reads_exactly_the_contract_tokens() -> None:

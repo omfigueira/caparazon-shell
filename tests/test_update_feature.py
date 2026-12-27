@@ -194,7 +194,7 @@ def test_panel_offers_a_manual_check() -> None:
     contents = PANEL.read_text(encoding="utf-8")
 
     # El botón es contextual: buscar, buscando, actualizando o aplicar.
-    assert "? \"Buscar\"" in contents
+    assert ': "Buscar"' in contents
     assert '"Actualizando…"' in contents
     assert '"Buscando…"' in contents
     assert '"Actualizar ahora"' in contents
