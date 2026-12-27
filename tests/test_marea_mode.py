@@ -12,7 +12,13 @@ rápidas sin borrar la lógica de captura.
 
 from __future__ import annotations
 
+import json
+import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 LAYOUT = REPOSITORY_ROOT / "theme" / "ShellLayout.qml"
@@ -248,15 +254,141 @@ def test_the_marea_visualizer_only_runs_while_the_mode_is_active() -> None:
     assert "bar.marea ? Math.round(Theme.barHeight * 1.5)" in bar
 
 
-def test_the_shared_sampler_restarts_if_it_dies_with_clients() -> None:
-    feed = contents(REPOSITORY_ROOT / "theme" / "SpectrumFeed.qml")
+def block(source: str, opening: str) -> str:
+    """Cuerpo entre llaves que empieza en ``opening`` (acabado en ``{``)."""
+    start = source.index(opening) + len(opening)
+    depth = 1
+    for end in range(start, len(source)):
+        depth += {"{": 1, "}": -1}.get(source[end], 0)
+        if depth == 0:
+            return source[start:end]
+    raise AssertionError(f"llaves sin cerrar: {opening}")
 
+
+# Ejecuta los manejadores reales de SpectrumFeed.qml con reloj y procesos
+# simulados. Como spectrumfeed.py, el proceso lanzado sale siempre: a los
+# 520 ms si deja un sampler en segundo plano, a los 25 ms si ya había otro.
+FEED_SIMULATION = """
+const qml = JSON.parse(require("fs").readFileSync(0, "utf8"));
+let now = 0, queue = [], launches = 0, alive = false;
+const root = { clients: 0 }, scope = { root };
+const run = body => new Function(...Object.keys(scope), body)(
+    ...Object.values(scope));
+const at = (delay, action) => {
+    const event = { time: now + delay, action };
+    queue.push(event);
+    return event;
+};
+const cancel = event => { queue = queue.filter(e => e !== event); };
+const process = (start, onExited) => {
+    let pending = null;
+    const exit = () => { cancel(pending); pending = null; run(onExited); };
+    return {
+        get running() { return pending !== null; },
+        set running(value) {
+            if (value && !pending) pending = at(start(), () => exit());
+        },
+        kill() { if (pending) exit(); },
+    };
+};
+scope.feed = process(() => {
+    launches += 1;
+    const wasAlive = alive;
+    alive = true;
+    return wasAlive ? 25 : 520;
+}, qml.feed);
+scope.stopProcess = process(() => {
+    at(9, () => { alive = false; scope.feed.kill(); });
+    return 10;
+}, qml.stop);
+for (const [id, timer] of Object.entries(qml.timers)) {
+    let pending = null;
+    scope[id] = {
+        get running() { return pending !== null; },
+        restart() {
+            cancel(pending);
+            pending = at(timer.interval, () => {
+                pending = null;
+                run(timer.body);
+            });
+        },
+    };
+}
+const wait = duration => {
+    const end = now + duration;
+    for (;;) {
+        queue.sort((a, b) => a.time - b.time);
+        if (!queue.length || queue[0].time > end) break;
+        const event = queue.shift();
+        now = event.time;
+        event.action();
+    }
+    now = end;
+};
+const out = {};
+run(qml.acquire);
+wait(30000);
+out.launches = launches;
+alive = false;
+wait(4000);
+out.recovered = alive;
+run(qml.release);
+wait(5);
+run(qml.acquire);
+wait(200);
+out.returned = alive;
+run(qml.release);
+launches = 0;
+wait(10000);
+out.idleLaunches = launches;
+out.idleAlive = alive;
+console.log(JSON.stringify(out));
+"""
+
+
+def simulate_feed() -> dict:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("necesita node")
+    feed = contents(REPOSITORY_ROOT / "theme" / "SpectrumFeed.qml")
+    timers = {}
+    for part in feed.split("Timer {")[1:]:
+        body = block("Timer {" + part, "Timer {")
+        timers[re.search(r"id: (\w+)", body)[1]] = {
+            "interval": int(re.search(r"interval: (\d+)", body)[1]),
+            "body": block(body, "onTriggered: {"),
+        }
+    handlers = {
+        "acquire": block(feed, "function acquire() {"),
+        "release": block(feed, "function release() {"),
+        "feed": block(feed.split("id: feed", 1)[1], "onExited: {"),
+        "stop": block(feed.split("id: stopProcess", 1)[1], "onExited: {"),
+        "timers": timers,
+    }
+    result = subprocess.run([node, "-e", FEED_SIMULATION],
+                            input=json.dumps(handlers), capture_output=True,
+                            text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def test_the_shared_sampler_restarts_if_it_dies_with_clients() -> None:
     # Al recargar la shell, el pkill de la instancia anterior puede matar al
     # sampler recién lanzado; si hay clientes debe relanzarse solo para que
     # los visualizadores no se queden congelados.
-    assert "onExited:" in feed
-    assert "if (root.clients > 0 && !rearmTimer.running)" in feed
-    assert "rearmTimer.restart();" in feed
+    result = simulate_feed()
+
+    assert result["recovered"], "el sampler no volvió tras morir"
+    assert result["returned"], "un cliente que vuelve al parar no lo arrancó"
+    assert result["idleLaunches"] == 0
+    assert not result["idleAlive"], "quedó un sampler sin clientes"
+
+
+def test_a_live_sampler_is_not_relaunched_in_a_loop() -> None:
+    """Regresión: la salida normal del proceso inicial relanzaba otro a los
+    80 ms, que veía el sampler vivo y salía también, unas 9 veces por segundo.
+    """
+    assert simulate_feed()["launches"] <= 11, "relanzado en bucle en 30 s"
 
 
 

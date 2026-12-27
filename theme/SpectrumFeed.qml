@@ -44,9 +44,12 @@ Item {
         // Si el sampler se cae mientras hay clientes (por ejemplo al
         // cruzarse el pkill de una recarga de la shell con el proceso
         // nuevo), se relanza solo: así los visualizadores no se congelan.
+        // Este proceso sale siempre enseguida, porque el sampler sigue en
+        // segundo plano: su salida no indica una caída, sólo programa la
+        // siguiente comprobación.
         onExited: {
-            if (root.clients > 0 && !rearmTimer.running)
-                rearmTimer.restart();
+            if (root.clients > 0)
+                watchdogTimer.restart();
         }
     }
 
@@ -65,10 +68,23 @@ Item {
     }
 
     // Espera a que el pkill termine antes de relanzar el sampler pedido
-    // durante la parada, y evita bucles si ya había otro sampler vivo.
+    // durante la parada.
     Timer {
         id: rearmTimer
         interval: 80
+        repeat: false
+        onTriggered: {
+            if (root.clients > 0 && !feed.running)
+                feed.running = true;
+        }
+    }
+
+    // Vigila el sampler mientras haya clientes: si sigue vivo, el nuevo
+    // proceso lo ve y sale sin hacer nada; si murió, lo sustituye. Cada
+    // comprobación lanza un proceso, por eso va espaciada.
+    Timer {
+        id: watchdogTimer
+        interval: 3000
         repeat: false
         onTriggered: {
             if (root.clients > 0 && !feed.running)
