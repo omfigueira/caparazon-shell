@@ -52,6 +52,7 @@ fi
 ACCENT_THEME_SOURCE="${ACCENT_THEME_SOURCE:-$DATA_HOME/accent-theme/source}"
 ACCENT_THEME_BIN="$BIN_DIR/accent-theme"
 ACCENT_THEME_UNIT="$SYSTEMD_USER_DIR/accent-theme.service"
+PANELS_UNIT="$SYSTEMD_USER_DIR/caparazon-paneles.service"
 # La capa que limita el motor a los colores de Caparazon se ejecuta desde una
 # copia: el vigilante no puede depender de donde este el repositorio.
 ACCENT_LAYER="$REPO/integration/theme/accent_caparazon.py"
@@ -98,8 +99,8 @@ Uso: $(basename "$0") [opciones] [instalar|desinstalar]
   instalar     Copia la shell a $SHELL_DIR, instala el puente de
                escritorios, registra el arranque automatico y conecta el
                tema accent-theme con la paleta dinamica.
-  desinstalar  Quita lo que instalo este script y devuelve los archivos y el
-               atajo Meta que habia antes.
+  desinstalar  Quita lo que instalo este script y devuelve los archivos, los
+               paneles de Plasma y el atajo Meta que habia antes.
 
 Opciones:
   -y, --yes    No preguntar nada: acepta copiar el dotfile de niri.
@@ -110,6 +111,14 @@ Opciones:
                Equibop, OBS...). La eleccion se recuerda al actualizar.
   --solo-caparazon
                Vuelve al valor por defecto: el color solo cambia en Caparazon.
+  --sin-panel-plasma
+               Valor por defecto: quita los paneles de Plasma cuando Caparazon
+               ya este en marcha, guardandolos antes. Desinstalar los devuelve.
+               Sirve para volver a quitarlos tras --con-panel-plasma.
+  --con-panel-plasma
+               Devuelve los paneles de Plasma y no hace nada mas. Con
+               "instalar" detras, instala o actualiza sin quitarlos. Se
+               recuerda al actualizar.
   --purgar     Con desinstalar, borra tambien tus ajustes de la shell
                (calendarios, ubicacion del clima, estilo, dock...).
 
@@ -171,6 +180,24 @@ respaldo() {
 atajos() {
     python3 -B "$INSTALL_LIB/atajos.py" "$1" \
         --archivo "$SHORTCUTS_FILE" --carpeta "$BACKUP_DIR" "${@:2}"
+}
+
+# Un solo cerrojo para toda la ejecucion, en el descriptor 9: lo heredan los
+# pasos de este script y lo suelta el nucleo, tambien con un kill -9. Los
+# programas que podrian dejar algo en marcha se lanzan sin el, con `suelto`.
+take_lock() {
+    # Solo vale el heredado (de caparazon-update.sh) si de verdad es ese.
+    [ "/proc/self/fd/9" -ef "$HOME" ] || exec 9<"$HOME"
+    export CAPARAZON_CERROJO=9
+    respaldo bloquear || exit
+}
+
+suelto() {
+    "$@" 9<&-
+}
+
+paneles() {
+    python3 -B "$INSTALL_LIB/paneles.py" --carpeta "$BACKUP_DIR" "$@"
 }
 
 # Rellena una plantilla: render ARCHIVO MARCA VALOR [MARCA VALOR]...
@@ -420,7 +447,7 @@ require_niri_runtime_dependencies() {
 pull_if_tracking() {
     local dir="$1"
     if git -C "$dir" rev-parse --verify --quiet '@{upstream}' >/dev/null 2>&1; then
-        git -C "$dir" pull --ff-only
+        suelto git -C "$dir" pull --ff-only
     else
         echo "       $dir: la rama no sigue a ninguna remota; se usa como esta."
     fi
@@ -663,6 +690,13 @@ install_shell_service() {
         "@BIN_DIR@" "$BIN_DIR" \
         > "$unit_path"
     chmod 644 "$unit_path"
+    if is_kde_session; then
+        # Su OnFailure: sin Caparazon, vuelven los paneles que se quitaran.
+        local backup="${BACKUP_DIR//%/%%}"
+        render "$REPO/integration/systemd/caparazon-paneles.service.in" \
+            "@BACKUP_EXEC@" "${backup//\$/\$\$}" "@BACKUP@" "$backup" > "$PANELS_UNIT"
+        chmod 644 "$PANELS_UNIT"
+    fi
     # Si el lanzador no está, el servicio no puede arrancar: se avisa con
     # el remedy, no con un 203/EXEC cinco minutos después.
     if [ ! -x "$shell_path/scripts/caparazon-shell" ]; then
@@ -731,7 +765,7 @@ refresh_service_cache() {
     local builder
     for builder in kbuildsycoca6 kbuildsycoca5; do
         if command -v "$builder" >/dev/null 2>&1; then
-            "$builder" --noincremental >/dev/null 2>&1 || true
+            suelto "$builder" --noincremental >/dev/null 2>&1 || true
             return 0
         fi
     done
@@ -770,15 +804,15 @@ fetch_theme_engine() {
     if [ ! -e "$ACCENT_THEME_SOURCE" ]; then
         mkdir -p "$(dirname "$ACCENT_THEME_SOURCE")"
         case "$ACCENT_THEME_REPO" in
-            http*) git clone --depth 1 "$ACCENT_THEME_REPO" "$ACCENT_THEME_SOURCE" ;;
-            *) git clone "$ACCENT_THEME_REPO" "$ACCENT_THEME_SOURCE" ;;
+            http*) suelto git clone --depth 1 "$ACCENT_THEME_REPO" "$ACCENT_THEME_SOURCE" ;;
+            *) suelto git clone "$ACCENT_THEME_REPO" "$ACCENT_THEME_SOURCE" ;;
         esac
     elif [ -z "$ACCENT_THEME_REF" ] && [ -d "$ACCENT_THEME_SOURCE/.git" ]; then
         pull_if_tracking "$ACCENT_THEME_SOURCE"
     fi
     if [ -n "$ACCENT_THEME_REF" ] && [ "$(engine_commit)" != "$ACCENT_THEME_REF" ]; then
-        git -C "$ACCENT_THEME_SOURCE" fetch --depth 1 "$ACCENT_THEME_REPO" "$ACCENT_THEME_REF"
-        git -C "$ACCENT_THEME_SOURCE" checkout --quiet --detach "$ACCENT_THEME_REF"
+        suelto git -C "$ACCENT_THEME_SOURCE" fetch --depth 1 "$ACCENT_THEME_REPO" "$ACCENT_THEME_REF"
+        suelto git -C "$ACCENT_THEME_SOURCE" checkout --quiet --detach "$ACCENT_THEME_REF"
     fi
 }
 
@@ -820,6 +854,15 @@ theme_scope() {
     fi
 }
 
+# Los paneles de Plasma: lo pedido ahora, lo elegido antes o quitarlos.
+panel_choice() {
+    if [ "${PANEL_REQUEST:-$(read_install_conf panel)}" = "con" ]; then
+        printf 'con\n'
+    else
+        printf 'sin\n'
+    fi
+}
+
 app_template_names() {
     sed -n "s/^$1 //p" "$APP_THEME_PATHS"
 }
@@ -827,13 +870,15 @@ app_template_names() {
 # El instalador del motor registra todas las aplicaciones; aqui se instala solo
 # lo necesario: un envoltorio, la capa que lo limita y su servicio.
 install_theme_engine() {
-    local scope
+    local scope panel
     scope="$(theme_scope)"
+    panel="$(panel_choice)"
     echo "Instalando el motor accent-theme (alcance: $scope)"
     mkdir -p "$BIN_DIR" "$ACCENT_LAYER_DIR" "$SYSTEMD_USER_DIR" "$(dirname "$INSTALL_CONF")"
     install -m644 "$ACCENT_LAYER" "$INSTALL_LIB/respaldo.py" "$APP_THEME_PATHS" \
         "$ACCENT_LAYER_DIR/"
-    printf 'alcance=%s\nmatugen=%s\n' "$scope" "$MATUGEN_BIN" > "$INSTALL_CONF"
+    printf 'alcance=%s\nmatugen=%s\npanel=%s\n' "$scope" "$MATUGEN_BIN" "$panel" \
+        > "$INSTALL_CONF"
     # Se borra antes: si fuera un enlace, se escribiria en su destino.
     rm -f "$ACCENT_THEME_BIN"
     cat > "$ACCENT_THEME_BIN" <<WRAPPER
@@ -877,7 +922,7 @@ register_app_templates() {
         staging="$(mktemp -d)"
         cp -R "$ACCENT_THEME_SOURCE/templates/$app/." "$staging/"
         cp "$ACCENT_THEME_SOURCE/templates.d/$app.toml" "$staging/"
-        "$ACCENT_THEME_BIN" register --app "$app" --descriptor "$staging/$app.toml"
+        suelto "$ACCENT_THEME_BIN" register --app "$app" --descriptor "$staging/$app.toml"
         rm -rf "$staging"
     done < <(app_template_names plantilla)
     while read -r app; do
@@ -898,18 +943,18 @@ leave_app_theme() {
 
 register_caparazon_theme() {
     echo "Registrando las plantillas de Caparazon"
-    "$ACCENT_THEME_BIN" register --app caparazon-shell \
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell \
         --descriptor "$ACCENT_THEME_DESCRIPTOR"
-    "$ACCENT_THEME_BIN" register --app caparazon-shell-oled \
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-oled \
         --descriptor "$ACCENT_THEME_DESCRIPTOR_OLED"
-    "$ACCENT_THEME_BIN" register --app caparazon-shell-perla \
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-perla \
         --descriptor "$ACCENT_THEME_DESCRIPTOR_PERLA"
-    "$ACCENT_THEME_BIN" register --app caparazon-shell-ghost \
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-ghost \
         --descriptor "$ACCENT_THEME_DESCRIPTOR_GHOST"
-    "$ACCENT_THEME_BIN" register --app caparazon-shell-mamba-negra \
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-mamba-negra \
         --descriptor "$ACCENT_THEME_DESCRIPTOR_MAMBA_NEGRA"
     register_app_templates
-    "$ACCENT_THEME_BIN" generate
+    suelto "$ACCENT_THEME_BIN" generate
 }
 
 link_xdg_cache() {
@@ -925,6 +970,35 @@ link_xdg_cache() {
         return 0
     fi
     ln -s "$HOME/.cache/caparazon" "$CACHE_HOME/caparazon"
+}
+
+# Lo ultimo: hasta que Caparazon no aguanta en marcha, la unica barra es la de
+# Plasma. Un fallo no estropea la instalacion: los paneles se quedan.
+apply_panel_choice() {
+    is_kde_session || return 0
+    if [ "$(panel_choice)" = "con" ]; then
+        paneles hay || return 0
+        echo "Devolviendo los paneles de Plasma"
+        paneles devolver \
+            || echo "AVISO: no se pudieron devolver. Repite ./install.sh --con-panel-plasma" >&2
+        return 0
+    fi
+    paneles hay \
+        || echo "Quitando los paneles de Plasma (el escritorio parpadea un momento)"
+    paneles quitar \
+        || echo "AVISO: los paneles de Plasma se quedan puestos. Repite ./install.sh para reintentarlo." >&2
+}
+
+# --con-panel-plasma sin instalar.
+return_panels() {
+    if paneles hay; then
+        echo "Devolviendo los paneles de Plasma (el escritorio parpadea un momento)"
+        paneles devolver
+    else
+        # Apunta tambien que ya no se quieren quitar.
+        paneles devolver
+        echo "No hay paneles de Plasma guardados: no se quitaron o ya se devolvieron."
+    fi
 }
 
 validate_one_palette() {
@@ -1024,7 +1098,8 @@ list_targets() {
         "$UPDATE_CONF" "$APP_THEME_CONFIG_DIR"
     # Cache de la shell: paletas, clima, letras y el historial del portapapeles,
     # que guarda en claro lo ultimo que se copio.
-    target cache "$HOME/.cache/caparazon" "$HOME/.cache/ezku-desktops.json"
+    target cache "$HOME/.cache/caparazon" "$HOME/.cache/ezku-desktops.json" \
+        "$HOME/.cache/ezku-desktops.json.tmp"
     if [ "$CACHE_HOME" != "$HOME/.cache" ] \
         && { [ ! -e "$CACHE_HOME/caparazon" ] || [ -L "$CACHE_HOME/caparazon" ]; }; then
         target cache "$CACHE_HOME/caparazon"
@@ -1052,7 +1127,7 @@ list_theme_targets() {
     if engine_is_ours || { previous_install && [ ! -L "$ACCENT_THEME_SOURCE" ]; }; then
         target motor "$ACCENT_THEME_SOURCE"
     fi
-    target propio "$ACCENT_THEME_BIN" "$ACCENT_THEME_UNIT" \
+    target propio "$ACCENT_THEME_BIN" "$ACCENT_THEME_UNIT" "$PANELS_UNIT" \
         "$SYSTEMD_USER_DIR/default.target.wants/accent-theme.service" \
         "$ACCENT_LAYER_DIR" "$INSTALL_CONF" \
         "$ACCENT_THEME_INSTALLED_DESCRIPTOR" \
@@ -1150,6 +1225,13 @@ simulate_install() {
             echo "  ninguna (se usa $ACCENT_THEME_SOURCE)"
         fi
     fi
+    if is_kde_session && [ "$(panel_choice)" = "sin" ]; then
+        echo "Paneles de Plasma (reinicia plasmashell, con Caparazon ya en marcha):"
+        paneles quitar --simular
+    elif is_kde_session && paneles hay; then
+        echo "Paneles de Plasma:"
+        paneles devolver --simular
+    fi
     if [ "$PREFLIGHT_PROBLEMS" -gt 0 ]; then
         echo
         echo "La instalacion real se detendria sin cambiar nada: ver los errores de arriba."
@@ -1168,7 +1250,7 @@ unload_kwin_script() {
         return 0
     fi
     if command -v gdbus >/dev/null 2>&1; then
-        gdbus call --session --timeout 5 --dest org.kde.KWin \
+        suelto gdbus call --session --timeout 5 --dest org.kde.KWin \
             --object-path /Scripting --method "$method" ezkudesktops \
             >/dev/null 2>&1 || true
         return 0
@@ -1206,6 +1288,12 @@ undo_step() {
     [ "$SIMULATE" -eq 1 ] || "$@" >/dev/null 2>&1 || true
 }
 
+# Que se note que avanza: algun paso puede tardar varios segundos. Si ya no hay
+# terminal que lo lea, se sigue en silencio.
+announce() {
+    echo "$1" 2>/dev/null || exec >/dev/null
+}
+
 stop_installed() {
     local script unit scripts=() options=()
     [ "$SIMULATE" -eq 0 ] || options=(--simular)
@@ -1227,7 +1315,7 @@ stop_installed() {
 # alguno falla se siguen los demas, y el respaldo se queda para poder repetir.
 UNDO_FAILED=()
 uninstall() {
-    local state services options=()
+    local state services options=() panels=0
     # A medias seria peor que tardar un poco mas en obedecer un Ctrl+C.
     trap '' INT TERM HUP PIPE
     UNDO_FAILED=()
@@ -1239,21 +1327,39 @@ uninstall() {
         respaldo pendientes
         return 0
     fi
+    # Los paneles de Plasma, antes de parar Caparazon: siempre hay una barra.
+    if paneles hay; then
+        panels=1
+        announce "Devolviendo los paneles de Plasma..."
+        if ! paneles devolver --sin-recordar "${options[@]}"; then
+            echo "ERROR: no se desinstala nada mas, para no dejarte sin barra." >&2
+            echo "       Arregla la causa y repite: ./install.sh desinstalar" >&2
+            echo "       Si no te importa perderlos, dalos por devueltos y repite:" >&2
+            echo "       python3 -B ${INSTALL_LIB@Q}/paneles.py olvidar --carpeta ${BACKUP_DIR@Q}" >&2
+            return 1
+        fi
+    fi
     # En "preparado" solo habia copias: servicios y atajos siguen sin tocar.
     if [ "$state" != "preparado" ]; then
+        announce "Parando los procesos y servicios..."
         stop_installed
+        announce "Devolviendo los atajos..."
         atajos restaurar "${options[@]}" || UNDO_FAILED+=("devolver los atajos")
     fi
+    announce "Devolviendo los archivos..."
     respaldo restaurar "${options[@]}" "${PURGE_OPTIONS[@]}" \
         || UNDO_FAILED+=("devolver los archivos")
     [ "$SIMULATE" -eq 0 ] || return 0
     if [ "$state" != "preparado" ]; then
+        announce "Avisando a systemd y al escritorio..."
         restore_services "$services"
+        [ "$panels" -eq 0 ] || paneles avisos || true
         if is_kde_session; then
             refresh_service_cache
         fi
     fi
     if [ "${#UNDO_FAILED[@]}" -eq 0 ]; then
+        announce "Limpiando el respaldo..."
         respaldo cerrar || UNDO_FAILED+=("cerrar el respaldo")
     fi
     [ "${#UNDO_FAILED[@]}" -gt 0 ] || return 0
@@ -1275,7 +1381,8 @@ report_without_backup() {
     echo "Podrian ser restos de un instalador antiguo de Caparazon, o tuyos."
     echo "Revisalos y borra a mano los que sobren:"
     printf '%s\n' "$found"
-    if grep -qsF "[services][$MENU_SHORTCUT_ID.desktop]" "$SHORTCUTS_FILE"; then
+    if [ -f "$SHORTCUTS_FILE" ] && \
+        grep -qsF "[services][$MENU_SHORTCUT_ID.desktop]" "$SHORTCUTS_FILE"; then
         echo "El menu de Caparazon tiene aun un atajo global: cambialo en las"
         echo "Preferencias del sistema de KDE si Meta ya no abre el lanzador."
     fi
@@ -1334,6 +1441,7 @@ on_exit() {
             echo "o vuelve a como estaba todo antes de Caparazon con:" >&2
             echo "  ./install.sh desinstalar" >&2
             echo "Los originales estan a salvo en $BACKUP_DIR" >&2
+            paneles asegurar
             ;;
     esac
     exit "$status"
@@ -1350,7 +1458,8 @@ trap 'interrupted 130' INT
 trap 'interrupted 141' PIPE
 trap 'interrupted 143' TERM
 
-COMMAND="instalar"
+COMMAND=""
+PANEL_REQUEST=""
 ASSUME_YES="${CAPARAZON_ASSUME_YES:-0}"
 SIMULATE=0
 THEME_SCOPE_REQUEST=""
@@ -1362,6 +1471,8 @@ for argument in "$@"; do
         --simular) SIMULATE=1 ;;
         --tema-apps) THEME_SCOPE_REQUEST="apps" ;;
         --solo-caparazon) THEME_SCOPE_REQUEST="caparazon" ;;
+        --sin-panel-plasma) PANEL_REQUEST="sin" ;;
+        --con-panel-plasma) PANEL_REQUEST="con" ;;
         --purgar) PURGE_OPTIONS=(--purgar) ;;
         instalar|desinstalar) COMMAND="$argument" ;;
         -h|--help|help) COMMAND="help" ;;
@@ -1373,7 +1484,26 @@ for argument in "$@"; do
     esac
 done
 
+if [ "$SIMULATE" -eq 0 ] && [ "$COMMAND" != "help" ]; then
+    take_lock
+    PREVIOUS_SCOPE="$(read_install_conf alcance)"
+fi
+
+if [ -z "$COMMAND" ]; then
+    COMMAND="instalar"
+    [ "$PANEL_REQUEST" != "con" ] || COMMAND="devolver-paneles"
+fi
+
 case "$COMMAND" in
+    devolver-paneles)
+        respaldo comprobar
+        if [ "$SIMULATE" -eq 1 ]; then
+            echo "Simulacion: esto es lo que haria. No se escribe nada."
+            paneles devolver --simular
+            exit 0
+        fi
+        return_panels
+        ;;
     instalar)
         # Un respaldo danado se explica aqui, antes de tocar nada.
         respaldo comprobar
@@ -1429,6 +1559,7 @@ case "$COMMAND" in
         respaldo cerrar-tanda
         install_updater "$ACTIVE_SHELL_DIR"
         install_theme
+        apply_panel_choice
         respaldo sellar
         STAGE=""
         echo
@@ -1454,7 +1585,10 @@ case "$COMMAND" in
             report_without_backup
             exit 0
         fi
-        echo "Quitando Caparazon"
+        trap '' PIPE
+        announce "Quitando Caparazon"
+        [ "$SIMULATE" -eq 1 ] \
+            || announce "Ctrl+C no lo interrumpe: a medias seria peor. Acaba en unos segundos."
         uninstall || exit 1
         [ "$SIMULATE" -eq 0 ] || exit 0
         report_leftovers

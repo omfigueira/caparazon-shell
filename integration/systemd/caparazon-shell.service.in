@@ -2,6 +2,12 @@
 Description=Caparazón (shell de escritorio)
 After=graphical-session.target
 PartOf=graphical-session.target
+# Seis arranques en diez minutos: así también se da por fallida la shell que
+# tarda en caerse (hasta minuto y medio), y OnFailure devuelve los paneles. Los
+# reinicios a propósito hacen antes reset-failed, que pone la cuenta a cero.
+StartLimitIntervalSec=600
+StartLimitBurst=6
+OnFailure=caparazon-paneles.service
 
 [Service]
 Type=exec

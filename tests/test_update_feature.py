@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -206,3 +207,105 @@ def test_installer_registers_the_updater() -> None:
     assert "update.conf" in contents
     for key in ('"repo"', '"branch"', '"shell"'):
         assert key in contents
+
+
+def run_update(
+    tmp_path: Path, *, state: str = "active", flock: str = "exit 0", cgroup: str = ""
+) -> tuple[int, str, str]:
+    """El actualizador con systemd de mentira: código, órdenes y registro."""
+    _, work = build_clone(tmp_path)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    calls = tmp_path / "ordenes"
+    scripts = {
+        "systemctl": f"""echo "systemctl $*" >> {calls}
+case "$*" in
+    *app-caparazon*) exit 5 ;;
+    *cat*) [ {state} != no-existe ] ;;
+    *is-active*) [ {state} = active ] ;;
+esac""",
+        "flock": flock,
+        "sleep": "exit 0",
+        "pkill": f'echo "pkill $*" >> {calls}',
+        "setsid": f'echo "setsid $*" >> {calls}',
+    }
+    for name, body in scripts.items():
+        (fake / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (fake / name).chmod(0o755)
+    group = tmp_path / "cgroup"
+    group.write_text(f"0::/user.slice/app.slice/{cgroup}\n", encoding="utf-8")
+    result = subprocess.run(
+        ["bash", str(UPDATE_SCRIPT), str(work), "/shell/de/prueba", "main"],
+        capture_output=True,
+        text=True,
+        env=os.environ
+        | {
+            "HOME": str(tmp_path),
+            "XDG_CACHE_HOME": str(tmp_path / "cache"),
+            "PATH": f"{fake}:{os.environ['PATH']}",
+            "CAPARAZON_CGROUP": str(group),
+        },
+        timeout=60,
+    )
+    log = (tmp_path / "cache/caparazon/update.log").read_text(encoding="utf-8")
+    if "relanzada a mano" in log:
+        # La lanza en segundo plano: puede apuntarse después de que él acabe.
+        limit = time.monotonic() + 5
+        while "setsid" not in calls.read_text(encoding="utf-8"):
+            assert time.monotonic() < limit, "dice que la relanza y no lo hace"
+            time.sleep(0.01)
+    return result.returncode, calls.read_text() if calls.exists() else "", log
+
+
+def test_update_restarts_the_service_and_checks_it(tmp_path: Path) -> None:
+    code, calls, _ = run_update(tmp_path, cgroup="caparazon-update.service")
+
+    assert code == 0
+    # Un reinicio a propósito no cuenta para el límite de arranques.
+    reset = calls.index("reset-failed caparazon-shell.service")
+    restart = calls.index("restart caparazon-shell.service")
+    assert reset < restart < calls.index("is-active")
+    # Nada de matarla y dejar otra dentro de la unidad del actualizador.
+    assert "pkill" not in calls
+    assert "setsid" not in calls
+
+
+def test_update_reports_a_service_that_does_not_start(tmp_path: Path) -> None:
+    code, calls, log = run_update(tmp_path, state="failed")
+
+    assert code == 5
+    assert "no arranca" in log
+    assert "setsid" not in calls
+
+
+def test_update_launches_by_hand_only_without_service(tmp_path: Path) -> None:
+    code, calls, _ = run_update(tmp_path, state="no-existe")
+
+    assert code == 0
+    assert "restart caparazon-shell.service" not in calls
+    assert "setsid quickshell -p /shell/de/prueba" in calls
+
+
+def test_update_survives_restarting_its_own_cgroup(tmp_path: Path) -> None:
+    """Lanzado sin systemd-run vive en el servicio, que se para al reiniciar."""
+    code, calls, _ = run_update(tmp_path, cgroup="caparazon-shell.service")
+
+    assert code == 0
+    assert "--no-block restart caparazon-shell.service" in calls
+
+
+def test_update_tells_a_busy_lock_from_a_broken_one(tmp_path: Path) -> None:
+    busy = tmp_path / "ocupado"
+    broken = tmp_path / "roto"
+    busy.mkdir()
+    broken.mkdir()
+    # `flock -E 75` sale con 75 sólo si lo tiene otro.
+    script = 'case "$*" in *"-E 75"*) exit 75 ;; esac; exit 1'
+
+    code, calls, _ = run_update(busy, flock=script)
+    assert (code, calls) == (75, "")
+
+    code, calls, log = run_update(broken, flock="echo 'Bad file' >&2; exit 65")
+    assert code == 0
+    assert "sin cerrojo" in log
+    assert "restart caparazon-shell.service" in calls

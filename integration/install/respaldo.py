@@ -29,6 +29,10 @@ restaura, y las copias se borran después de darlo todo por restaurado con un
 de comprobación: si una se daña se usa la otra, y si se dañan las dos queda
 ``recuperar.sh``, un índice legible que devuelve los originales sin él.
 
+Sólo se abren archivos normales: leer un FIFO, un socket o un dispositivo puede
+bloquear para siempre. De ésos se guarda el propio nodo, y los que crea la shell
+en marcha dentro de lo nuestro (el FIFO de cava, por ejemplo) se borran sin más.
+
 Lo usan install.sh y la capa accent_caparazon.py. Sólo biblioteca estándar.
 """
 
@@ -36,8 +40,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import fcntl
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -46,7 +52,7 @@ import shutil
 import stat
 import sys
 import time
-from collections.abc import Container
+from collections.abc import Callable, Container, Iterator
 from pathlib import Path
 
 CLASES = (
@@ -57,14 +63,28 @@ NUESTRAS = ("propio", "cache", "motor")
 CON_HUELLA = ("salida", "fusion", "usuario")
 # Donde está el respaldo mientras se crean o se quitan sus carpetas.
 TRANSITO = ".caparazon-respaldo-en-transito"
+# Código de salida si otra ejecución tiene el cerrojo (EX_TEMPFAIL).
+OCUPADO = 75
+# Fin del nombre de una copia de los paneles que no consta que hayan vuelto.
+DUDOSO = "sin-comprobar"
 
 
 def huella(ruta: Path) -> str | None:
-    """SHA-256 del contenido, o ``None`` si no hay un archivo que leer."""
+    """SHA-256 del contenido, o ``None`` si no hay un archivo normal que leer."""
+    if not ruta.is_file():
+        return None
     try:
         return hashlib.sha256(ruta.read_bytes()).hexdigest()
     except OSError:
         return None
+
+
+def informar(texto: str) -> None:
+    """Cuenta un paso al momento; si ya no hay quien lo lea, no se detiene."""
+    try:
+        print(texto, flush=True)
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 CABECERA_RECUPERAR = """\
@@ -73,6 +93,18 @@ CABECERA_RECUPERAR = """\
 # Cada entrada: copia | clase, qué había antes de instalar | ruta original
 # Nada se borra: lo que haya ahora en cada ruta va a la carpeta "apartado".
 R=$(cd "$(dirname "$0")" && pwd) || exit 1
+# Que no coincida con el instalador ni con otra recuperación.
+exec 9<"$HOME"
+flock -n -E 75 9
+case $? in
+    0) ;;
+    75)
+        echo "Hay otra ejecución de Caparazón en marcha: espera a que termine." >&2
+        exit 75
+        ;;
+    *) echo "AVISO: sin cerrojo; no ejecutes a la vez el instalador." >&2 ;;
+esac
+export CAPARAZON_CERROJO=9
 fallo=0
 elige() {
     mkdir -p "$R/apartado"
@@ -93,14 +125,21 @@ enlaza() {
 }
 rellena() {
     # El archivo al que apunta un enlace: antes se guarda lo que tenga.
-    [ -e "$R/$1" ] || { echo "Falta la copia $1 de $2" >&2; fallo=1; return 1; }
+    [ -f "$R/$1" ] || { echo "Falta la copia $1 de $2" >&2; fallo=1; return 1; }
     if [ -e "$2" ]; then
+        # Leer un FIFO o un dispositivo puede no acabar nunca.
+        [ -f "$2" ] || { echo "No es un archivo normal: $2" >&2; fallo=1; return 1; }
         elige "$3"
         cp -pL -- "$2" "$destino" || { fallo=1; return 1; }
     fi
     cat -- "$R/$1" > "$2" && chmod --reference="$R/$1" -- "$2" \\
         && touch -r "$R/$1" -- "$2" || fallo=1
 }
+# Los paneles de Plasma, si se quitaron: antes que nada, para no quedarse sin
+# barra. No se restaura el archivo entero, que tiene también el fondo.
+if [ -f "$R/paneles/paneles.py" ]; then
+    python3 -B "$R/paneles/paneles.py" devolver --carpeta "$R" || fallo=1
+fi
 """
 
 
@@ -130,18 +169,77 @@ def sincronizar(ruta: Path) -> None:
     if ruta.is_symlink():
         return
     if ruta.is_dir():
-        for hijo in ruta.iterdir():
-            sincronizar(hijo)
+        with contextlib.suppress(FileNotFoundError):
+            for hijo in ruta.iterdir():
+                sincronizar(hijo)
     sincronizar_nodo(ruta)
 
 
 def sincronizar_nodo(ruta: Path) -> None:
     """``fsync`` de un archivo o de la lista de nombres de una carpeta."""
-    descriptor = os.open(ruta, os.O_RDONLY)
+    if not (ruta.is_file() or ruta.is_dir()):
+        return
+    try:
+        descriptor = os.open(ruta, os.O_RDONLY)
+    except FileNotFoundError:
+        return
     try:
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+
+
+class OcupadoError(OSError):
+    """Hay otra ejecución que está cambiando la instalación."""
+
+
+# Sigue abierto hasta que acaba el proceso: el núcleo lo suelta aunque lo maten.
+_cerrojo: list[int] = []
+
+
+def tomar_cerrojo(*, espera: float = 0, avisar: bool = False) -> None:
+    """Impide que dos ejecuciones cambien la instalación a la vez.
+
+    Es un ``flock`` sobre la propia carpeta HOME: ni deja rastro ni depende del
+    respaldo, que cambia de nombre. install.sh lo pasa a sus pasos en el
+    descriptor que dice ``CAPARAZON_CERROJO``; los demás programas no lo heredan,
+    porque Python cierra los suyos al lanzarlos.
+    """
+    if _cerrojo:
+        return
+    casa = Path.home()
+    heredado = True
+    try:
+        descriptor = int(os.environ.get("CAPARAZON_CERROJO", ""))
+        if not os.path.samestat(os.fstat(descriptor), casa.stat()):
+            raise ValueError
+    except (ValueError, OSError):
+        descriptor = os.open(casa, os.O_RDONLY)
+        heredado = False
+    limite = time.monotonic() + espera
+    while True:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if time.monotonic() < limite:
+                time.sleep(0.5)
+                continue
+            raise OcupadoError(
+                "ya hay otra ejecución de Caparazón (instalar, desinstalar, "
+                "actualizar o paneles). No se ha cambiado nada; espera a que "
+                "termine y repite."
+            ) from None
+        except OSError as error:
+            # Algunos sistemas de archivos en red no lo admiten. No es que esté
+            # ocupado: se sigue, y lo dice sólo el primer programa.
+            if avisar or not heredado:
+                print(f"AVISO: sin cerrojo en {casa}: {error}", file=sys.stderr)
+        _cerrojo.append(descriptor)
+        return
+
+
+class CambioAjenoError(OSError):
+    """El archivo ha cambiado justo antes de sustituirlo."""
 
 
 def existe(ruta: Path) -> bool:
@@ -150,11 +248,60 @@ def existe(ruta: Path) -> bool:
 
 
 def borrar(ruta: Path) -> None:
-    """Borra un archivo, un enlace o una carpeta; si no está, no falla."""
-    if ruta.is_dir() and not ruta.is_symlink():
-        shutil.rmtree(ruta)
+    """Borra un archivo, un enlace o una carpeta; si no está, no falla.
+
+    Insiste si alguien crea o quita archivos dentro mientras se vacía.
+    """
+    limite = time.monotonic() + 2
+    while existe(ruta):
+        try:
+            if ruta.is_dir() and not ruta.is_symlink():
+                shutil.rmtree(ruta)
+            else:
+                ruta.unlink()
+        except OSError as error:
+            if (
+                error.errno not in (errno.ENOENT, errno.ENOTEMPTY)
+                or time.monotonic() > limite
+            ):
+                raise
+
+
+def recorrer(carpeta: Path) -> Iterator[Path]:
+    """Todo lo que hay dentro, sin seguir enlaces ni fallar si algo desaparece."""
+    for base, carpetas, archivos in os.walk(carpeta):
+        for nombre in carpetas + archivos:
+            yield Path(base, nombre)
+
+
+def es_especial(ruta: Path) -> bool:
+    """FIFO, socket o dispositivo, sin contar los enlaces a uno."""
+    return existe(ruta) and not (ruta.is_symlink() or ruta.is_file() or ruta.is_dir())
+
+
+def copiar(origen: Path, destino: Path) -> None:
+    """Copia ``origen`` sin seguir enlaces ni abrir más que archivos normales.
+
+    Lo que desaparezca de dentro de una carpeta mientras se copia se omite.
+    """
+    estado = origen.lstat()
+    if stat.S_ISDIR(estado.st_mode):
+        destino.mkdir(mode=0o700)
+        for nombre in os.listdir(origen):
+            with contextlib.suppress(FileNotFoundError):
+                copiar(origen / nombre, destino / nombre)
+        shutil.copystat(origen, destino)
+    elif stat.S_ISREG(estado.st_mode) or stat.S_ISLNK(estado.st_mode):
+        shutil.copy2(origen, destino, follow_symlinks=False)
     else:
-        ruta.unlink(missing_ok=True)
+        try:
+            # El mismo nodo: si hay un servidor escuchando, sigue accesible.
+            os.link(origen, destino, follow_symlinks=False)
+        except FileNotFoundError:
+            raise
+        except OSError:
+            os.mknod(destino, estado.st_mode, estado.st_rdev)
+            shutil.copystat(origen, destino)
 
 
 def vecino(ruta: Path, marca: str) -> Path:
@@ -162,8 +309,16 @@ def vecino(ruta: Path, marca: str) -> Path:
     return ruta.with_name(f".{ruta.name}.caparazon-{marca}")
 
 
-def escribir(ruta: Path, contenido: bytes, modo: int | None = None) -> None:
-    """Escritura atómica que respeta los enlaces y los permisos."""
+def escribir(
+    ruta: Path,
+    contenido: bytes,
+    modo: int | None = None,
+    intacto: Callable[[], bool] | None = None,
+) -> None:
+    """Escritura atómica que respeta los enlaces y los permisos.
+
+    ``intacto`` se consulta en el último momento: si dice que no, no se escribe.
+    """
     destino = ruta.resolve() if ruta.is_symlink() else ruta
     destino.parent.mkdir(parents=True, exist_ok=True)
     if modo is None and destino.exists():
@@ -174,6 +329,9 @@ def escribir(ruta: Path, contenido: bytes, modo: int | None = None) -> None:
     if modo is not None:
         temporal.chmod(modo)
     sincronizar_nodo(temporal)
+    if intacto is not None and not intacto():
+        borrar(temporal)
+        raise CambioAjenoError(f"{ruta} está cambiando")
     temporal.replace(destino)
     sincronizar_nodo(destino.parent)
 
@@ -185,10 +343,8 @@ def reponer(ruta: Path, copia: Path | None, enlace: str | None) -> None:
     borrar(nuevo)
     if enlace is not None:
         nuevo.symlink_to(enlace)
-    elif copia is not None and copia.is_dir():
-        shutil.copytree(copia, nuevo, symlinks=True)
     elif copia is not None:
-        shutil.copy2(copia, nuevo)
+        copiar(copia, nuevo)
     # En el disco antes de que `cerrar` borre las copias.
     sincronizar(nuevo)
     if existe(ruta):
@@ -223,36 +379,48 @@ def arbol(ruta: Path) -> dict[str, tuple[str, int, str]]:
     """Todo lo que hay en ``ruta``: tipo, permisos y contenido o destino."""
 
     def describir(nodo: Path) -> tuple[str, int, str]:
-        if nodo.is_symlink():
+        estado = nodo.lstat()
+        modo = stat.S_IMODE(estado.st_mode)
+        if stat.S_ISLNK(estado.st_mode):
             return "enlace", 0, os.readlink(nodo)
-        modo = stat.S_IMODE(nodo.stat().st_mode)
-        if nodo.is_dir():
+        if stat.S_ISDIR(estado.st_mode):
             return "carpeta", modo, ""
-        return "archivo", modo, huella(nodo) or ""
+        if stat.S_ISREG(estado.st_mode):
+            return "archivo", modo, huella(nodo) or ""
+        return "especial", modo, f"{stat.S_IFMT(estado.st_mode):o} {estado.st_rdev}"
 
-    if not existe(ruta):
-        return {}
-    nodos = {".": describir(ruta)}
-    if ruta.is_dir() and not ruta.is_symlink():
-        for hijo in ruta.rglob("*"):
-            nodos[str(hijo.relative_to(ruta))] = describir(hijo)
+    nodos = {}
+    dentro = [] if ruta.is_symlink() else recorrer(ruta)
+    for nodo in itertools.chain([ruta], dentro):
+        # Puede haber desaparecido desde que se listó.
+        with contextlib.suppress(FileNotFoundError):
+            nodos[str(nodo.relative_to(ruta))] = describir(nodo)
     return nodos
 
 
 def enlace_nuestro(ruta: Path) -> bool:
-    """Los únicos enlaces que crea la instalación: systemd y la caché XDG."""
-    destino = Path(os.readlink(ruta))
-    return (ruta.parent.name.endswith(".wants") and destino.name == ruta.name) or (
-        destino == Path.home() / ".cache" / "caparazon"
+    """Los únicos enlaces que crea Caparazón.
+
+    Los de systemd, la caché XDG y las carpetas de audio que ve cava
+    (``modules/music/spectrumfeed.py``).
+    """
+    destino, carpeta = Path(os.readlink(ruta)), ruta.parent.name
+    return destino == Path.home() / ".cache" / "caparazon" or (
+        destino.name == ruta.name
+        and (carpeta.endswith(".wants") or carpeta == "cava-config")
     )
 
 
 def contenido(ruta: Path) -> dict[str, str]:
-    """Archivos y enlaces de ``ruta`` que cuentan como contenido."""
+    """Archivos y enlaces de ``ruta`` que cuentan como contenido.
+
+    Los especiales no: no guardan nada, y en lo nuestro los crea la shell.
+    """
     return {
         nombre: f"{tipo}:{valor}"
         for nombre, (tipo, _, valor) in arbol(ruta).items()
-        if tipo != "carpeta" and "__pycache__" not in Path(nombre).parts
+        if tipo not in ("carpeta", "especial")
+        and "__pycache__" not in Path(nombre).parts
     }
 
 
@@ -348,7 +516,9 @@ class Respaldo:
         if not cls(carpeta).existe():
             cls._crear(carpeta)
         with (carpeta / "cerrojo").open("w") as cerrojo:
-            fcntl.flock(cerrojo, fcntl.LOCK_EX)
+            # Donde no se admite, se sigue sin él: ya avisa tomar_cerrojo.
+            with contextlib.suppress(OSError):
+                fcntl.flock(cerrojo, fcntl.LOCK_EX)
             respaldo = cls(carpeta)
             respaldo.datos.pop("rematar", None)
             yield respaldo
@@ -466,7 +636,13 @@ class Respaldo:
             }
             self._apuntar_carpetas(self._ancestros_ausentes(ruta))
             if existe(ruta):
-                self._describir(ruta, entrada)
+                try:
+                    self._describir(ruta, entrada)
+                except FileNotFoundError:
+                    # Un temporal ajeno que ha desaparecido ya no es de nadie.
+                    if existe(ruta):
+                        raise
+                    entrada.pop("enlace", None)
             entradas[clave] = entrada
         # Las copias, en el disco antes que el manifiesto que las da por buenas.
         sincronizar(self.carpeta)
@@ -486,19 +662,19 @@ class Respaldo:
         if ruta.is_symlink():
             entrada["enlace"] = os.readlink(ruta)
             # Lo nuestro sustituye al enlace, así que su destino no se toca. En
-            # el resto se escribe a través de él: hace falta copiar el destino.
-            if clase in NUESTRAS or not ruta.exists():
+            # el resto se escribe a través de él: hace falta copiar el destino,
+            # salvo que sea un FIFO o un dispositivo (/dev/null).
+            if clase in NUESTRAS or not (ruta.is_file() or ruta.is_dir()):
                 entrada["tipo"] = "enlace"
                 return
         destino = self.carpeta / "archivos" / entrada["nombre"]
         destino.parent.mkdir(exist_ok=True)
         borrar(destino)
-        if ruta.is_dir():
-            shutil.copytree(ruta, destino, symlinks=True)
+        copiar(ruta.resolve() if ruta.is_symlink() else ruta, destino)
+        if destino.is_dir():
             entrada["tipo"] = "carpeta"
         else:
-            shutil.copy2(ruta, destino)
-            entrada["tipo"] = "archivo"
+            entrada["tipo"] = "archivo" if destino.is_file() else "especial"
             entrada["huella"] = huella(destino)
         entrada["copia"] = f"archivos/{entrada['nombre']}"
 
@@ -507,7 +683,8 @@ class Respaldo:
 
         Quita los originales ya guardados en vez de escribir encima, y todos los
         enlaces, sean de quien sean y a cualquier profundidad: si no, se
-        escribiría en el archivo al que apuntan.
+        escribiría en el archivo al que apuntan. En lo que se vuelve a instalar
+        encima, también los FIFO, donde escribir se quedaría esperando.
         """
         primera = self.datos["estado"] == "preparado"
         self.datos["estado"] = "incompleto"
@@ -525,12 +702,13 @@ class Respaldo:
             self.guardar_manifiesto()
             if entrada["clase"] == "motor":
                 continue
-            if ruta.is_symlink() or (estrena and entrada["clase"] == "propio"):
+            propio = entrada["clase"] == "propio"
+            if ruta.is_symlink() or (propio and (estrena or es_especial(ruta))):
                 borrar(ruta)
             elif ruta.is_dir():
-                for hijo in list(ruta.rglob("*")):
-                    if hijo.is_symlink():
-                        hijo.unlink()
+                for hijo in list(recorrer(ruta)):
+                    if hijo.is_symlink() or (propio and es_especial(hijo)):
+                        borrar(hijo)
 
     def sellar(self) -> None:
         """Apunta lo instalado, para distinguir lo que cambie el usuario."""
@@ -538,6 +716,12 @@ class Respaldo:
             if entrada["clase"] == "propio":
                 entrada["publicado"] = contenido(Path(clave))
         self.datos["estado"] = "completo"
+
+    def resellar(self, ruta: Path) -> None:
+        """Da por nuestro el contenido actual de una ruta ya sellada."""
+        entrada = self.datos["entradas"].get(str(ruta), {})
+        if "publicado" in entrada:
+            entrada["publicado"] = contenido(ruta)
 
     def abrir_tanda(self) -> None:
         """Fotografía lo compartido con el usuario antes de que lo toque el motor."""
@@ -611,7 +795,8 @@ class Respaldo:
         destino = self._sitio_editado(ruta, entrada, nombre)
         destino.parent.mkdir(parents=True, exist_ok=True)
         if not existe(destino):
-            shutil.copy2(ruta / nombre, destino, follow_symlinks=False)
+            with contextlib.suppress(FileNotFoundError):
+                copiar(ruta / nombre, destino)
 
     def apartar_enlaces(self, omitidas: Container[Path] = ()) -> None:
         """Evita que el motor escriba a través de un enlace sin copia previa.
@@ -627,7 +812,7 @@ class Respaldo:
             if ruta in omitidas:
                 continue
             if os.readlink(ruta) != entrada.get("enlace"):
-                print(f"  {'apartar':<10} {clave} (lo cambiaste tú)")
+                informar(f"  {'apartar':<10} {clave} (lo cambiaste tú)")
                 self._apartar(ruta, entrada, ".")
                 if entrada["clase"] == "fusion" and ruta.is_file():
                     self._apartar(ruta.resolve(), entrada, ".")
@@ -642,7 +827,7 @@ class Respaldo:
             return
         ediciones = self._ediciones(ruta, entrada)
         for nombre in ediciones:
-            print(f"  {'apartar':<10} {ruta / nombre} (lo cambiaste tú)")
+            informar(f"  {'apartar':<10} {ruta / nombre} (lo cambiaste tú)")
             if simular:
                 continue
             self._apartar(ruta, entrada, nombre)
@@ -662,7 +847,7 @@ class Respaldo:
                 hijo.is_relative_to(nuestra) or nuestra.is_relative_to(hijo)
                 for nuestra in nuestras
             )
-            for hijo in ruta.rglob("*")
+            for hijo in recorrer(ruta)
         )
 
     def _es_original(self, ruta: Path, entrada: dict) -> bool:
@@ -737,7 +922,7 @@ class Respaldo:
         ruta = Path(clave)
         for resto in sorted(temporales(ruta)):
             if str(resto) not in entrada["temporales"]:
-                print(f"  {'borrar':<10} {resto} (a medio escribir)")
+                informar(f"  {'borrar':<10} {resto} (a medio escribir)")
                 if not simular:
                     borrar(resto)
         decision, motivo = self.decidir(clave, entrada, purgar=purgar)
@@ -745,7 +930,7 @@ class Respaldo:
             self._apartar_ediciones(ruta, entrada, simular=simular)
         # Del archivo de atajos ya informa atajos.py.
         if decision != "dejar" and entrada["clase"] != "atajos":
-            print(f"  {decision:<10} {clave}" + (f" ({motivo})" if motivo else ""))
+            informar(f"  {decision:<10} {clave}" + (f" ({motivo})" if motivo else ""))
         if not simular and decision == "restaurar":
             self._restaurar_ruta(ruta, entrada)
         elif not simular and decision == "borrar":
@@ -778,7 +963,7 @@ class Respaldo:
                     conservadas.append(clave)
             except OSError as error:
                 self.fallos += 1
-                print(f"ERROR: {clave}: {error}")
+                informar(f"ERROR: {clave}: {error}")
         return conservadas
 
     def cerrar(self) -> None:
@@ -787,6 +972,8 @@ class Respaldo:
         El cambio de nombre es el punto sin retorno, y es atómico: antes, el
         respaldo está entero; después, ya no hace falta.
         """
+        if "paneles" in self.datos:
+            raise OSError("quedan paneles de Plasma por devolver")
         quedan = [
             entrada["copia"]
             for clave, entrada in self.datos["entradas"].items()
@@ -821,16 +1008,30 @@ def rematar(carpeta: Path) -> None:
                 borrar(copia)
     # Ya no describe lo que queda: ejecutarlo desharía cosas del usuario.
     borrar(carpeta / "recuperar.sh")
-    guarda = bool(quedan) or (carpeta / "editados").is_dir()
-    if guarda:
-        print(f"Quedan copias que no se restauraron solas en {carpeta}:")
+    paneles = sorted((carpeta / "paneles").glob("devueltos-*.json"))
+    guarda = bool(quedan) or bool(paneles) or (carpeta / "editados").is_dir()
+    if paneles:
+        # Es la única copia: que la borre quien los vea bien.
+        programa = shlex.quote(str(carpeta / "paneles" / "paneles.py"))
+        dudosas = [copia for copia in paneles if copia.stem.endswith(DUDOSO)]
+        if dudosas:
+            informar("Hay otros paneles de Plasma en el sitio de los guardados.")
+            informar("Para añadir los guardados junto a ellos:")
+            for copia in dudosas:
+                informar(f"  python3 -B {programa} devolver --copia {copia.name} --forzar")
+        if paneles[-1] not in dudosas:
+            informar("Tus paneles de Plasma han vuelto. Por si falta algo, hay copia:")
+            informar(f"  python3 -B {programa} devolver --copia {paneles[-1].name}")
+        informar(f"Cuando los veas bien puedes borrar {carpeta / 'paneles'}")
+    if quedan or (carpeta / "editados").is_dir():
+        informar(f"Quedan copias que no se restauraron solas en {carpeta}:")
         for clave, entrada in respaldo.datos["entradas"].items():
             if entrada.get("copia") in orden["quedan"]:
-                print(f"  {entrada['copia']}  original de {clave}")
+                informar(f"  {entrada['copia']}  original de {clave}")
             for editado in sorted((carpeta / "editados").glob("*")):
                 if re.fullmatch(re.escape(entrada["nombre"]) + r"(-\d+)?", editado.name):
-                    print(f"  editados/{editado.name}  tu versión de {clave}")
-    else:
+                    informar(f"  editados/{editado.name}  tu versión de {clave}")
+    if not guarda:
         for hijo in carpeta.iterdir():
             if hijo != carpeta / "manifest.json":
                 borrar(hijo)
@@ -974,7 +1175,7 @@ def main() -> int:
     for orden in (
         "guardar", "despejar", "sellar", "abrir-tanda", "cerrar-tanda",
         "cerrar", "pendientes", "plan", "restos", "servicios", "estado",
-        "comprobar",
+        "comprobar", "bloquear",
     ):
         ordenes.add_parser(orden)
     servicio = ordenes.add_parser("servicio")
@@ -985,6 +1186,17 @@ def main() -> int:
         restaurar.add_argument(argumento, action="store_true")
     opciones = analizador.parse_args()
 
+    lee = opciones.orden in (
+        "tabla", "tiene", "plan", "restos", "servicios", "estado", "comprobar",
+    )  # fmt: skip
+    if not lee and not getattr(opciones, "simular", False):
+        try:
+            tomar_cerrojo(avisar=opciones.orden == "bloquear")
+        except OcupadoError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return OCUPADO
+    if opciones.orden == "bloquear":
+        return 0
     # Órdenes de sólo lectura: no crean ni la carpeta del respaldo.
     try:
         lectura = Respaldo(opciones.carpeta)

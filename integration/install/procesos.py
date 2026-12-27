@@ -16,6 +16,8 @@ import sys
 import time
 from pathlib import Path
 
+from respaldo import informar
+
 INTERPRETE = re.compile(r"^(ba|da)?sh$|^python3?(\.\d+)?$")
 ESPERA_SEGUNDOS = 3.0
 
@@ -79,7 +81,7 @@ def main() -> int:
     scripts = [valor for valor in sys.argv[1:] if valor != "--simular"]
     elegidos = buscar(scripts)
     for pid, argv in elegidos.items():
-        print(f"  parar      {' '.join(argv)} (PID {pid})")
+        informar(f"  parar      {' '.join(argv)} (PID {pid})")
     if "--simular" in sys.argv[1:]:
         return 0
     for pid in elegidos:

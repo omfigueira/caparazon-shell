@@ -89,6 +89,24 @@ def cava_config(fifo):
             "data_format = binary\nbit_format = 8bit\n")
 
 
+def cava_environment(datadir):
+    """Entorno que mantiene a cava fuera del ~/.config/cava del usuario.
+
+    Aunque reciba ``-p``, cava crea allí sus shaders y temas. Las carpetas de
+    audio se enlazan: libpulse y PipeWire buscan ahí su cookie y sus ajustes.
+    """
+    real = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    own = os.path.join(datadir, "cava-config")
+    os.makedirs(own, exist_ok=True)
+    for name in ("pulse", "pipewire", "alsa"):
+        if os.path.isdir(os.path.join(real, name)):
+            try:
+                os.symlink(os.path.join(real, name), os.path.join(own, name))
+            except FileExistsError:
+                pass
+    return dict(os.environ, XDG_CONFIG_HOME=own)
+
+
 def ensure_cava(conf, fifo):
     """Arranca cava si no está ya corriendo con esta configuración."""
     if running(f"cava -p {conf}"):
@@ -99,6 +117,7 @@ def ensure_cava(conf, fifo):
     if not os.path.exists(fifo):
         os.mkfifo(fifo)
     subprocess.Popen(["cava", "-p", conf],
+                     env=cava_environment(os.path.dirname(conf)),
                      start_new_session=True,
                      stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL)

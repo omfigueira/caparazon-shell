@@ -9,8 +9,12 @@ el sampler del plugin.
 from __future__ import annotations
 
 import importlib.util
+import os
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+import pytest
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -107,3 +111,42 @@ def test_split_frames_takes_whole_frames_and_keeps_the_remainder() -> None:
 
     assert frames == [bytes(range(128))]
     assert rest == bytes(range(128, 140))
+
+
+# El sampler no espera a cava: vive más que él.
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
+@pytest.mark.filterwarnings("ignore::ResourceWarning")
+def test_cava_writes_its_files_in_our_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cava crea shaders en la carpeta de configuración aunque reciba ``-p``."""
+    home, data = tmp_path / "home", tmp_path / "home/.cache/caparazon"
+    (home / ".config/pulse").mkdir(parents=True)
+    (home / ".config/pulse/cookie").write_text("secreta")
+    fake = tmp_path / "bin/cava"
+    fake.parent.mkdir()
+    # Como get_cava_config_home() de cava: XDG_CONFIG_HOME y, si no, HOME.
+    fake.write_text(
+        "#!/bin/sh\n"
+        'config="${XDG_CONFIG_HOME:-$HOME/.config}"\n'
+        'mkdir "$config/cava" && mkdir "$config/cava/shaders"\n'
+        'cp "$config/pulse/cookie" "$config/cava/shaders/visto"\n'
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", f"{fake.parent}:{os.environ['PATH']}")
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    module = load_module()
+    conf, fifo, _ = module.paths(str(data))
+
+    # Dos veces: el vigilante lo relanza con la carpeta ya creada.
+    for _ in range(2):
+        module.ensure_cava(conf, fifo)
+        seen = data / "cava-config/cava/shaders/visto"
+        limit = time.monotonic() + 5
+        while not (seen.exists() and seen.read_text()):
+            assert time.monotonic() < limit, "cava no ve la configuración de Pulse"
+            time.sleep(0.02)
+
+    assert seen.read_text() == "secreta"
+    assert [path.name for path in (home / ".config").iterdir()] == ["pulse"]

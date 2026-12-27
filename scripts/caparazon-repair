@@ -59,6 +59,7 @@ else
 fi
 
 systemctl --user daemon-reload 2>/dev/null || true
+systemctl --user reset-failed "$SERVICE" 2>/dev/null || true
 say "Reiniciando la shell..."
 
 started=0

@@ -97,7 +97,9 @@ function themeDecision(previous, current, baselineKnown) {
 function restartCommand(unit) {
     var target = typeof unit === "string" ? unit : "";
     var script =
-        "command -v systemd-run >/dev/null 2>&1 && "
+        // A propósito: que no cuente para el límite de arranques.
+        "systemctl --user reset-failed \"$1\" 2>/dev/null; "
+        + "command -v systemd-run >/dev/null 2>&1 && "
         + "systemd-run --user --on-active=0.3 --unit=caparazon-icon-theme-reload "
         + "systemctl --user restart \"$1\" || systemctl --user restart \"$1\"";
     return ["sh", "-c", script, "caparazon-reload", target];

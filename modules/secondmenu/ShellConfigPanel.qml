@@ -1297,7 +1297,7 @@ Flickable {
         id: shellRestart
         command: [
             "setsid", "sh", "-c",
-            "sleep 0.5; systemctl --user daemon-reload; systemctl --user restart caparazon-shell.service"
+            "sleep 0.5; systemctl --user daemon-reload; systemctl --user reset-failed caparazon-shell.service; systemctl --user restart caparazon-shell.service"
         ]
     }
 

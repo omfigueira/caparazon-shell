@@ -80,6 +80,9 @@ def snapshot(home: Path) -> dict[str, tuple[str, int, str]]:
             tree[name] = ("enlace", 0, str(path.readlink()))
         elif path.is_dir():
             tree[name] = ("carpeta", 0, "")
+        elif not path.is_file():
+            # Leer un FIFO sin nadie al otro lado bloquearía la prueba.
+            tree[name] = ("especial", path.stat().st_mode, "")
         else:
             mode = stat.S_IMODE(path.stat().st_mode)
             tree[name] = ("archivo", mode, path.read_bytes().hex())
@@ -1593,6 +1596,242 @@ def test_the_backup_reaches_the_disk_before_the_originals_change(
         backup.despejar()
     assert not original.exists()
     assert tmp_path.stat().st_ino in {inode for inode, _ in synced}
+
+
+# --- FIFO, sockets y archivos vivos ------------------------------------------
+
+
+def bounded(
+    environ: dict[str, str], *command: str, seconds: float = 60, **options: object
+) -> str:
+    """Ejecuta con un límite que mata también a los hijos que se bloqueen."""
+    process = subprocess.Popen(  # noqa: S603
+        command,
+        stdin=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=environ,
+        start_new_session=True,
+        **{"stdout": subprocess.PIPE} | options,
+    )
+    try:
+        output, _ = process.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        output, _ = process.communicate()
+        pytest.fail(f"se queda colgado: {command}\n{output}")
+    assert process.returncode == 0, output
+    return output or ""
+
+
+def make_special(folder: Path) -> dict[str, int]:
+    """Un FIFO y un socket; devuelve el inodo de cada uno."""
+    folder.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(folder / "canal.fifo", 0o640)
+    os.mknod(folder / "servicio.sock", stat.S_IFSOCK | 0o600)
+    return {path.name: path.stat().st_ino for path in folder.iterdir()}
+
+
+def fill_runtime(home: Path) -> None:
+    """Lo que escriben la shell y sus ayudantes en una sesión de verdad."""
+    cache, config = home / ".cache/caparazon", home / ".config/caparazon"
+    os.mkfifo(cache / "cava.fifo", 0o600)  # modules/music/spectrumfeed.py
+    os.mknod(cache / "record.sock", stat.S_IFSOCK | 0o600)  # caparazon-wm record
+    for name in (
+        "cava.conf", "waves.json", "waves.json.tmp", "record.json", "nightlight.json",
+        "nightlight.json.4321.tmp", "clipboard-history.json", ".clipboard-x1y2.json",
+        "calendar/trabajo.json", "calendar/trabajo.json.tmp", "lyrics/cancion.lrc",
+        "weather.json", "update.log", "app-theme/matugen.toml",
+    ):  # fmt: skip
+        write(cache / name, "{}")
+    write(cache / "cava-config/cava/shaders/pass_through.vert", "")
+    (cache / "cava-config/pulse").symlink_to(home / ".config/pulse")
+    # integration/bin/ezku-desktops-daemon.py
+    write(home / ".cache/ezku-desktops.json", "{}")
+    write(home / ".cache/ezku-desktops.json.tmp", "{")
+    for name in (
+        "style.json", "sound.json", "dock.json", "dock.json.tmp", "scale.env",
+        "calendar.json", "weather.json", "record.json", "app-theme.json",
+    ):  # fmt: skip
+        write(config / name, "{}")
+    write(home / ".config/caparazon-shell/meters.json", "{}")
+
+
+@pytest.mark.parametrize("purge", [(), ("--purgar",)], ids=["normal", "purgar"])
+def test_uninstall_after_real_use(
+    tmp_path: Path, environ: dict[str, str], purge: tuple[str, ...]
+) -> None:
+    home = tmp_path / "home"
+    write(home / ".config/pulse/cookie", "secreta")
+    before = snapshot(home)
+    install(environ, "instalar")
+    fill_runtime(home)
+    # Una actualización escribe encima: con un FIFO en medio se bloquearía.
+    main = home / ".config/quickshell/caparazon/shell.qml"
+    main.unlink()
+    os.mkfifo(main)
+    bounded(environ, str(INSTALLER), "instalar")
+    assert main.is_file()
+
+    output = bounded(environ, str(INSTALLER), "desinstalar", *purge)
+
+    left = {name: node for name, node in snapshot(home).items() if name not in before}
+    settings = (".config/caparazon", ".config/caparazon-shell")
+    assert before.items() <= snapshot(home).items()
+    if purge:
+        assert left == {}
+    else:
+        assert left
+        assert all(name.startswith(settings) for name in left), left
+    # Lo que crea la shell en marcha no es una edición del usuario.
+    assert "apartar" not in output
+
+
+def test_the_uninstall_tells_what_it_is_doing(environ: dict[str, str]) -> None:
+    install(environ, "instalar")
+    output = bounded(environ, str(INSTALLER), "desinstalar")
+    steps = [line for line in output.splitlines() if line.endswith("...")]
+    assert "Ctrl+C" in output.partition(steps[0])[0]
+    assert [step.split()[0] for step in steps] == [
+        "Parando", "Devolviendo", "Devolviendo", "Avisando", "Limpiando",
+    ]  # fmt: skip
+
+
+def test_a_closed_terminal_does_not_cut_the_uninstall(
+    tmp_path: Path, environ: dict[str, str]
+) -> None:
+    before = snapshot(tmp_path / "home")
+    install(environ, "instalar")
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "w") as nobody:
+        bounded(environ, str(INSTALLER), "desinstalar", stdout=nobody)
+    assert snapshot(tmp_path / "home") == before
+
+
+@pytest.mark.parametrize(
+    "folder", [".config/quickshell/caparazon", ".cache/caparazon"]
+)
+def test_special_files_of_the_user_come_back(
+    tmp_path: Path, environ: dict[str, str], folder: str
+) -> None:
+    home = tmp_path / "home"
+    inodes = make_special(home / folder)
+    # También en el sitio exacto de un archivo que se sustituye.
+    os.mkfifo(home / ".local/bin/caparazon-guardian.sh", 0o600)
+    before = snapshot(home)
+
+    for _ in range(2):
+        bounded(environ, str(INSTALLER), "instalar", "--tema-apps")
+    bounded(environ, str(INSTALLER), "desinstalar")
+
+    for trace in home.glob("integracion-*"):
+        trace.unlink()
+    assert snapshot(home) == before
+    # Es el mismo: un servidor que escuche en ese socket sigue accesible.
+    assert {p.name: p.stat().st_ino for p in (home / folder).iterdir()} == inodes
+
+
+@pytest.mark.parametrize("target", ["/dev/zero", "canal"])
+def test_app_files_that_are_not_regular_are_never_read(
+    tmp_path: Path, environ: dict[str, str], target: str
+) -> None:
+    home = tmp_path / "home"
+    os.mkfifo(home / "canal")
+    theme = home / ".config/kitty/theme.conf"
+    theme.parent.mkdir()
+    theme.symlink_to(home / target)
+    os.mkfifo(home / ".config/kwinrc")
+    before = snapshot(home)
+
+    bounded(environ, str(INSTALLER), "instalar", "--tema-apps")
+    bounded(environ, str(INSTALLER), "desinstalar")
+
+    for trace in home.glob("integracion-*"):
+        trace.unlink()
+    assert snapshot(home) == before
+
+
+def test_a_shortcuts_file_that_is_not_regular_is_left_alone(
+    tmp_path: Path, environ: dict[str, str]
+) -> None:
+    home = tmp_path / "home"
+    shortcuts = home / ".config/kglobalshortcutsrc"
+    shortcuts.unlink()
+    os.mkfifo(shortcuts)
+    before = snapshot(home)
+
+    output = bounded(environ, str(INSTALLER), "instalar")
+    bounded(environ, str(INSTALLER), "desinstalar")
+
+    assert "no es un archivo normal" in output
+    assert snapshot(home) == before
+
+
+def test_the_manual_recovery_handles_special_files(
+    tmp_path: Path, environ: dict[str, str]
+) -> None:
+    home = tmp_path / "home"
+    make_special(home / ".config/quickshell/caparazon")
+    link, real = home / ".config/kglobalshortcutsrc", home / "atajos"
+    link.rename(real)
+    link.symlink_to(real)
+    install(environ, "instalar")
+    fill_runtime(home)
+    # El destino de un enlace es ahora un FIFO: escribir en él bloquearía.
+    real.unlink()
+    os.mkfifo(real)
+    script = home / ".local/share/caparazon/backup/recuperar.sh"
+
+    bounded(environ, "sh", "-c", 'sh "$0" || test $? -eq 1', str(script))
+
+    folder = snapshot(home / ".config/quickshell/caparazon")
+    assert {name: node[0] for name, node in folder.items()} == {
+        "canal.fifo": "especial",
+        "servicio.sock": "especial",
+    }
+    assert real.is_fifo()
+    assert (script.parent / "apartado").is_dir()
+
+
+def test_files_that_vanish_while_working_are_tolerated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """La shell sigue escribiendo con temporales mientras se copia y se borra."""
+    monkeypatch.syspath_prepend(str(REPOSITORY_ROOT / "integration/install"))
+    respaldo = importlib.import_module("respaldo")
+    live, copy = tmp_path / "viva", tmp_path / "copia"
+    live.mkdir()
+    write(live / "fijo", "1")
+    writer = subprocess.Popen(  # noqa: S603
+        [  # noqa: S607
+            "bash",
+            "-c",
+            'cd "$0"; while mkdir d; do : >d/a; mv d/a b; rm -r b d; done',
+            str(live),
+        ],
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        limit = time.monotonic() + 4
+        while time.monotonic() < limit:
+            assert "fijo" in respaldo.arbol(live)
+            respaldo.copiar(live, copy)
+            respaldo.sincronizar(live)
+            assert (copy / "fijo").read_text(encoding="utf-8") == "1"
+            respaldo.borrar(copy)
+    finally:
+        writer.kill()
+        writer.wait()
+
+
+def test_the_units_stop_within_a_limit(
+    tmp_path: Path, environ: dict[str, str]
+) -> None:
+    install(environ, "instalar")
+    for unit in ("caparazon-shell", "accent-theme"):
+        text = tmp_path / f"home/.config/systemd/user/{unit}.service"
+        assert "\nTimeoutStopSec=10\n" in text.read_text(encoding="utf-8")
 
 
 # --- fallos parciales --------------------------------------------------------

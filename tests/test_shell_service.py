@@ -61,3 +61,27 @@ def test_the_launcher_stays_in_the_foreground_under_systemd() -> None:
 
     assert "INVOCATION_ID" in contents
     assert 'quickshell -p "$shell_dir" -d' in contents
+
+
+def test_slow_crash_loops_reach_the_failed_state() -> None:
+    """Sin llegar a "failed", OnFailure no devuelve los paneles de Plasma."""
+    lines = UNIT_TEMPLATE.read_text(encoding="utf-8").splitlines()
+    settings = dict(line.split("=", 1) for line in lines if "=" in line)
+    burst = int(settings["StartLimitBurst"])
+    interval = int(settings["StartLimitIntervalSec"])
+
+    for lifetime in (0, 15, 40, 60):
+        assert burst * (lifetime + int(settings["RestartSec"])) < interval
+    # Y quedan libres unos cuantos reinicios a mano.
+    assert burst >= 6
+
+
+def test_intentional_restarts_do_not_use_up_the_limit() -> None:
+    for name in (
+        "modules/secondmenu/ShellConfigPanel.qml",
+        "modules/icons/IconTheme.js",
+        "scripts/caparazon-repair",
+        "integration/bin/caparazon-update.sh",
+    ):
+        contents = (REPOSITORY_ROOT / name).read_text(encoding="utf-8")
+        assert "systemctl --user reset-failed" in contents, name

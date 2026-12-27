@@ -65,6 +65,11 @@ while true; do
             missing_polls=0
             if systemctl --user cat "$SERVICE" >/dev/null 2>&1; then
                 # La shell la trae el servicio: se reinicia, no se duplica.
+                # Si systemd ya la dio por fallida, su OnFailure ha saltado hace
+                # rato: se limpia, o no dejaría arrancarla en diez minutos.
+                if systemctl --user is-failed "$SERVICE" >/dev/null 2>&1; then
+                    systemctl --user reset-failed "$SERVICE" 2>/dev/null || true
+                fi
                 systemctl --user restart "$SERVICE" 2>/dev/null || true
             else
                 setsid sh "$SHELL_PATH/scripts/caparazon-shell" >/dev/null 2>&1 &

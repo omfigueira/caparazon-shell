@@ -1,0 +1,9 @@
+[Unit]
+Description=Devuelve los paneles de Plasma si Caparazón no arranca
+# Lo lanza el OnFailure= de caparazon-shell.service. Sólo existe si se quitaron.
+ConditionPathExists=@BACKUP@/paneles/guardado.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 -B "@BACKUP_EXEC@/paneles/paneles.py" rescatar
+TimeoutStartSec=1200

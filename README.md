@@ -230,6 +230,7 @@ Distribuciones de referencia (base APT):
 | Otras Debian Sid con Plasma 6 | Debian Sid | Potencialmente compatible | Potencialmente compatible |
 | [Kubuntu 26.10](https://kubuntu.org/) | Ubuntu 26.10 | Probada | Probada |
 | Otras Ubuntu 26.10 con Plasma 6 | Ubuntu 26.10 | Potencialmente compatible | Potencialmente compatible |
+| [Fedora KDE](https://fedoraproject.org/kde/) 44 | Fedora 44 | En pruebas (máquina virtual, ver 7.8) | Sin probar |
 
 - **Probada**: la shell se instala y ejecuta en esa base tal como documenta
   este README.
@@ -497,6 +498,7 @@ CAPARAZON_ASSUME_YES=1 ./install.sh   # equivalente, no interactivo
 ./install.sh --simular      # lista lo que cambiaría, sin escribir nada
 ./install.sh --tema-apps    # tematiza también GTK, Konsole, Kate, Brave, OBS…
 ./install.sh --solo-caparazon         # vuelve al valor por defecto
+./install.sh --con-panel-plasma instalar   # instala sin quitar los paneles de Plasma
 ./install.sh desinstalar    # quita lo que instaló y devuelve lo que había
 ./install.sh desinstalar --purgar     # borra además tus ajustes de la shell
 ./install.sh help           # ayuda
@@ -577,6 +579,13 @@ quickshell -p ~/.config/quickshell/caparazon ipc call menu toggle
 
 ### 7.8 Fedora (Plasma 6)
 
+**Estado.** Una versión anterior del instalador se ha probado en una máquina
+virtual con Fedora KDE 44: la shell funciona, y se comparó el sistema antes de
+instalar y después de desinstalar. Lo siguiente solo se ha probado con un Plasma
+simulado: quitar y devolver los paneles de Plasma, la vuelta automática de los paneles si Caparazón
+falla y el reinicio tras actualizar desde la barra. Haz antes una copia de
+`~/.config` si no puedes permitirte perder nada.
+
 Las dependencias salen de los repositorios oficiales:
 
 ```bash
@@ -608,6 +617,23 @@ versión al del sistema (`matugen --version`) y solo lo usa si ya es la 4.
 Caparazón. `--tema-apps` lo extiende a otras aplicaciones y la elección se
 recuerda al actualizar; no lo uses si otra herramienta ya gestiona los colores
 de GTK o de KDE.
+
+**Paneles de Plasma.** Los paneles de Plasma y el dock de Caparazón compiten
+por el mismo borde, así que `./install.sh` los guarda y los quita cuando la
+shell ya está en marcha. `./install.sh desinstalar` los devuelve antes de parar
+Caparazón, con sus widgets y ajustes, sin tocar el fondo ni lo que hayas
+cambiado en el escritorio. Para instalar sin quitarlos:
+`./install.sh --con-panel-plasma instalar`. Si ya se quitaron,
+`./install.sh --con-panel-plasma` los devuelve sin desinstalar. La elección se
+recuerda al actualizar; `--sin-panel-plasma` los vuelve a quitar.
+Para hacerlo hay que reiniciar plasmashell, así que el escritorio parpadea.
+Mientras no estén, falta lo que vivía dentro de ellos: sobre todo Klipper (el
+historial de `Meta+V`, que Caparazón cubre con el suyo) y el menú global.
+Si Caparazón deja de arrancar (seis arranques en diez minutos), los paneles
+vuelven solos. Aun después de devolverlos queda una copia en
+`~/.local/share/caparazon/`, y `desinstalar` dice cómo usarla. Si mientras tanto
+Plasma creó otros paneles en su lugar, no se tocan: se avisa y se da la orden,
+con `--forzar`, que añade los guardados junto a ellos.
 
 **Probar sin cambiar nada.** `./install.sh --simular` lista cada archivo,
 servicio y atajo que tocaría.

@@ -24,7 +24,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from respaldo import Respaldo, escribir, huella  # noqa: E402
+from respaldo import (  # noqa: E402
+    OCUPADO,
+    OcupadoError,
+    Respaldo,
+    es_especial,
+    escribir,
+    huella,
+    informar,
+    tomar_cerrojo,
+)
 
 SERVICIO = "net.local.quickshell-2.desktop"
 SECCION = f"[services][{SERVICIO}]"
@@ -223,9 +232,11 @@ def aplicar(ruta: Path, carpeta: Path, *, simular: bool) -> int:
     vivo = leer_vivo()
     quitar_vivo = combinacion(TECLA) in (vivo or [])
     if simular:
-        print(f"  atajo      {TECLA} -> menú de Caparazón ({ruta})")
+        informar(f"  atajo      {TECLA} -> menú de Caparazón ({ruta})")
         if quitar or quitar_vivo or lanzador is None:
-            print(f"  atajo      el lanzador de Plasma deja {TECLA} y se queda Alt+F1")
+            informar(
+                f"  atajo      el lanzador de Plasma deja {TECLA} y se queda Alt+F1"
+            )
         return 0
     if estado is None:
         estado = {
@@ -249,7 +260,9 @@ def aplicar(ruta: Path, carpeta: Path, *, simular: bool) -> int:
     estado["huella"] = huella(ruta)
     apuntar(carpeta, estado)
     if quitar_vivo and not poner_vivo(estado["vivo_nuevo"]):
-        print("AVISO: Plasma no soltó Meta en caliente; se aplicará al reiniciar sesión.")
+        informar(
+            "AVISO: Plasma no soltó Meta en caliente; se aplicará al reiniciar sesión."
+        )
     return 0
 
 
@@ -261,13 +274,13 @@ def restaurar_vivo(estado: dict, *, simular: bool) -> None:
     if actual == sorted(estado["vivo"]):
         return
     if actual is None:
-        print("  atajo      sin sesión de KDE a mano: Meta vuelve al iniciar sesión")
+        informar("  atajo      sin sesión de KDE a mano: Meta vuelve al iniciar sesión")
     elif actual != sorted(estado["vivo_nuevo"]):
-        print("  conservar  atajo del lanzador de Plasma (lo cambiaste después)")
+        informar("  conservar  atajo del lanzador de Plasma (lo cambiaste después)")
     else:
-        print("  restaurar  Meta en el lanzador de Plasma (en caliente)")
+        informar("  restaurar  Meta en el lanzador de Plasma (en caliente)")
         if not simular and not poner_vivo(estado["vivo"]):
-            print("AVISO: Plasma no aceptó Meta en caliente; reinicia la sesión.")
+            informar("AVISO: Plasma no aceptó Meta en caliente; reinicia la sesión.")
 
 
 def contenido_final(
@@ -305,7 +318,7 @@ def restaurar(ruta: Path, carpeta: Path, *, simular: bool) -> int:
 
     ajena = archivo.otra_accion_con_meta()
     if ajena is not None and "lanzador_nuevo" in estado:
-        print(f"  conservar  {TECLA} es ahora de otra acción: {ajena}")
+        informar(f"  conservar  {TECLA} es ahora de otra acción: {ajena}")
     if not simular and not estado["habia_seccion"]:
         # Antes que nada: mientras Meta siga siendo nuestra, no se puede dar.
         llamar("unregister", SERVICIO, "_launch")
@@ -315,14 +328,14 @@ def restaurar(ruta: Path, carpeta: Path, *, simular: bool) -> int:
     actual = archivo.leer(PLASMA, LANZADOR)
     if "lanzador_nuevo" in estado and ajena is None and actual is not None:
         if teclas(actual) == estado["lanzador_nuevo"]:
-            print(f"  restaurar  {TECLA} en el lanzador de Plasma ({ruta})")
+            informar(f"  restaurar  {TECLA} en el lanzador de Plasma ({ruta})")
             valor = poner_activas(actual, teclas(estado["lanzador"]))
             archivo.poner(PLASMA, LANZADOR, valor)
         elif teclas(actual) != teclas(estado["lanzador"]) and "vivo" not in estado:
-            print("  conservar  atajo del lanzador de Plasma (lo cambiaste después)")
+            informar("  conservar  atajo del lanzador de Plasma (lo cambiaste después)")
     if not estado["habia_seccion"]:
         if archivo.rango(SECCION) is not None:
-            print(f"  quitar     {TECLA} del menú de Caparazón ({ruta})")
+            informar(f"  quitar     {TECLA} del menú de Caparazón ({ruta})")
         archivo.quitar(SECCION)
     elif archivo.leer(SECCION, "_launch") == TECLA and estado["seccion"] is not None:
         archivo.poner(SECCION, "_launch", estado["seccion"])
@@ -332,7 +345,9 @@ def restaurar(ruta: Path, carpeta: Path, *, simular: bool) -> int:
     copia = respaldo.carpeta / entrada["copia"] if "copia" in entrada else None
     final = contenido_final(ruta, copia, estado, archivo)
     if copia is not None and final != copia.read_bytes():
-        print(f"  conservar  {ruta} (tus cambios posteriores; queda copia del original)")
+        informar(
+            f"  conservar  {ruta} (tus cambios posteriores; queda copia del original)"
+        )
     if not simular:
         restaurar_archivo(ruta, copia, final)
     return 0
@@ -348,6 +363,16 @@ def main() -> int:
     analizador.add_argument("--carpeta", type=Path, required=True)
     analizador.add_argument("--simular", action="store_true")
     opciones = analizador.parse_args()
+    if not opciones.simular:
+        try:
+            tomar_cerrojo()
+        except OcupadoError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return OCUPADO
+    if es_especial(opciones.archivo.resolve()):
+        # Un FIFO o un dispositivo: leerlo podría no acabar nunca.
+        informar(f"AVISO: {opciones.archivo} no es un archivo normal; no se toca.")
+        return 0
     orden = aplicar if opciones.orden == "aplicar" else restaurar
     return orden(opciones.archivo, opciones.carpeta, simular=opciones.simular)
 

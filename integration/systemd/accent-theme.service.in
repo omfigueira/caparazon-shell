@@ -10,6 +10,7 @@ Environment="MATUGEN=@MATUGEN@"
 ExecStart=@BIN_DIR@/accent-theme watch --source auto
 Restart=always
 RestartSec=2
+TimeoutStopSec=10
 # 78: el motor no es compatible con la capa de Caparazón. Reintentar no lo
 # arregla.
 RestartPreventExitStatus=78
