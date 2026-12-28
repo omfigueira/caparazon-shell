@@ -133,7 +133,9 @@ A second panel with tabs (click on the clock or shortcut) that includes:
 ### Notifications and sound
 
 - The shell is the notification server (`org.freedesktop.Notifications`):
-  notifications appear as a chip next to the clock and fade away on their own.
+  notifications appear as a chip next to the clock and as a floating card with
+  the full text at the top right, and fade away on their own. Hovering keeps
+  the card open; clicking it opens the app.
 - Persistent notification history in the calendar panel.
 - Event sounds using the standard KDE sound themes (XDG sound theme), with
   their own switch and volume for notifications.

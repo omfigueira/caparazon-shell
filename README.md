@@ -134,7 +134,9 @@ Un segundo panel con pestañas (clic en el reloj o atajo) que incluye:
 ### Notificaciones y sonido
 
 - La shell es el servidor de notificaciones (`org.freedesktop.Notifications`):
-  los avisos aparecen como chip junto al reloj y se van solos.
+  los avisos aparecen como chip junto al reloj y como tarjeta flotante con el
+  texto completo arriba a la derecha, y se van solos. Con el puntero encima la
+  tarjeta se queda; un clic abre la app.
 - Historial de notificaciones persistente en el panel de calendario.
 - Sonidos de evento con los temas de sonido estándar de KDE (XDG sound theme),
   con interruptor y volumen propios para las notificaciones.

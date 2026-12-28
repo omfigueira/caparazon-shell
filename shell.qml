@@ -10,6 +10,7 @@ import "modules/appmenu"
 import "modules/dock"
 import "modules/icons"
 import "modules/music"
+import "modules/notifications"
 import "theme"
 
 // Caparazón — punto de entrada.
@@ -345,6 +346,12 @@ ShellRoot {
                         ? "dialog-warning" : "message-new-instant",
                     soundPrefs.notificationVolume);
         }
+    }
+
+    // Tarjeta flotante con el texto completo del último aviso.
+    NotificationToast {
+        server: notifServer
+        suppressed: shellRoot.quickState.doNotDisturb
     }
 
     // Historial de notificaciones para el menú secundario: el servidor sólo
