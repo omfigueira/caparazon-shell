@@ -114,8 +114,9 @@ Item {
     }
 
     // Algunos AppIndicator de Flatpak publican el IconName como una ruta
-    // absoluta (/usr/share/icons/...). Esa ruta no existe fuera del sandbox;
-    // se usa el nombre del icono para que lo resuelva el tema del host.
+    // absoluta (/usr/share/icons/...). Si no existe fuera del sandbox, se usa
+    // el nombre del icono para que lo resuelva el tema del host. Si existe se
+    // respeta: Proton VPN trae los suyos en su carpeta y ningún tema los tiene.
     function normalizeIcon(source) {
         const prefix = "image://icon/";
         if (!source || source.indexOf(prefix) !== 0)
@@ -135,6 +136,9 @@ Item {
         }
         if (decoded.charAt(0) !== "/")
             return source;
+        const direct = String(Quickshell.iconPath(decoded, true));
+        if (direct.length > 0)
+            return direct;
         let name = decoded.split("/").pop();
         name = name.replace(/\.(png|svg|webp)$/i, "");
         name = name.replace(/\.tray-(idle|recording|paused)$/i, "");
