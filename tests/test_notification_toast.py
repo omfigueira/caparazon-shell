@@ -58,3 +58,11 @@ def test_bar_app_icons_follow_the_dock_tint_setting() -> None:
             encoding="utf-8"
         )
         assert "colorization: ShellLayout.dockIconTint ? 1.0 : 0.0" in contents
+
+
+def test_the_bar_reserves_nothing_until_its_settings_are_loaded() -> None:
+    """Si no, una barra dinámica deja su franja reservada tras cada arranque."""
+    contents = (REPOSITORY_ROOT / "modules" / "bar" / "Bar.qml").read_text(
+        encoding="utf-8"
+    )
+    assert "exclusiveZone: bar.shown && ShellLayout.loaded\n" in contents

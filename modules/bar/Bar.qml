@@ -188,7 +188,10 @@ PanelWindow {
             : Theme.barHeight + Theme.shadowPad + bar.capsuleGap)
     // Dinámica y oculta no reserva franja: las ventanas llegan al borde.
     // Con la cápsula flotante anclada se reserva también su aire.
-    exclusiveZone: bar.shown
+    // Hasta leer display.json no se reserva nada: por defecto la barra es
+    // anclada, y si resulta ser dinámica se queda quieta y oculta, sin un
+    // fotograma nuevo que le lleve al compositor la franja ya liberada.
+    exclusiveZone: bar.shown && ShellLayout.loaded
         ? BarSmartHide.exclusiveZone(bar.anchored, Theme.barHeight)
             + (bar.anchored ? bar.capsuleGap : 0)
         : 0
