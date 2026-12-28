@@ -290,6 +290,32 @@ Singleton {
         return hit ? String(Qt.resolvedUrl(hit)) : "";
     }
 
+    // Icono de un aviso, el mismo que la app tiene en el resto del sistema.
+    // Un nombre de tema se respeta (puede ser un estado, como "battery-low");
+    // un archivo suelto cede ante el icono del .desktop, que sigue al tema.
+    function notificationIcon(appIcon, desktopEntry, appName) {
+        const own = root.resolved(appIcon);
+        if (own.length > 0 && IconNames.iconKind(String(appIcon)) === "name")
+            return own;
+
+        // La lista de apps carga después de arrancar: leerla aquí repinta el
+        // icono cuando llega.
+        void DesktopEntries.applications.values.length;
+        const id = String(desktopEntry || "").replace(/\.desktop$/, "");
+        const name = String(appName || "");
+        const entry = (id.length > 0
+                ? DesktopEntries.byId(id) || DesktopEntries.heuristicLookup(id)
+                : null)
+            || (name.length > 0 ? DesktopEntries.heuristicLookup(name) : null);
+        const installed = entry ? root.resolved(entry.icon) : "";
+        if (installed.length > 0)
+            return installed;
+        if (own.length > 0)
+            return own;
+        // Sin candidatos por trozos: "org.kde.konsole" acabaría en "kde".
+        return id.length > 0 ? root.exactThemed([id, id.split(".").pop()]) : "";
+    }
+
     // URL del icono: la resuelta o, en su defecto, el icono genérico.
     function source(name, fallback) {
         const found = root.resolved(name);

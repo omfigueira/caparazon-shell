@@ -31,7 +31,8 @@ Item {
     readonly property string iconSource: {
         if (!notification)
             return "";
-        const appIcon = IconResolver.resolved(notification.appIcon);
+        const appIcon = IconResolver.notificationIcon(notification.appIcon,
+            notification.desktopEntry, notification.appName);
         if (appIcon.length > 0)
             return appIcon;
         return IconResolver.firstOf([

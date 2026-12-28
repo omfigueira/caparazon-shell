@@ -295,7 +295,8 @@ Item {
 
                 layer.enabled: true
                 layer.effect: MultiEffect {
-                    colorization: 1.0
+                    // Mismo ajuste que el dock: apagado, colores del tema.
+                    colorization: ShellLayout.dockIconTint ? 1.0 : 0.0
                     colorizationColor: Theme.iconTintMuted
                 }
             }

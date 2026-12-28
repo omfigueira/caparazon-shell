@@ -421,7 +421,8 @@ Item {
                             anchors.centerIn: parent
                             width: 20
                             height: 20
-                            source: IconResolver.resolved(appIcon)
+                            source: IconResolver.notificationIcon(
+                                appIcon, desktopEntry, appName)
                             sourceSize.width: 40
                             sourceSize.height: 40
                             fillMode: Image.PreserveAspectFit

@@ -97,7 +97,9 @@ Item {
                 source: root.iconSource
                 layer.enabled: true
                 layer.effect: MultiEffect {
-                    colorization: 1.0
+                    // Con el tintado de apps apagado (Configs) conserva los
+                    // colores del tema, igual que en el dock.
+                    colorization: ShellLayout.dockIconTint ? 1.0 : 0.0
                     colorizationColor: Theme.iconTintMuted
                 }
             }
