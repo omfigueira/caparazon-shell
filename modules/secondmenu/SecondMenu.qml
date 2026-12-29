@@ -57,10 +57,11 @@ PanelWindow {
         root.armed = true;
         // Si la ventana se monta ya abierta, onOpenedChanged no dispara:
         // se aplica aquí el ajuste inicial que haría esa señal.
+        root.markVisited(root.displayedCategory);
         if (root.opened && root.category === "calendario"
-                && panelLoader.item
-                && typeof panelLoader.item.resetToToday === "function")
-            panelLoader.item.resetToToday();
+                && calendarLoader.item
+                && typeof calendarLoader.item.resetToToday === "function")
+            calendarLoader.item.resetToToday();
     })
     property bool overlayOpen: false
 
@@ -76,10 +77,53 @@ PanelWindow {
     readonly property int railInset: 8
     readonly property string category: menuState ? menuState.category : "calendario"
 
+    // Categoría realmente en pantalla: al cambiar, el panel saliente se
+    // desvanece y se desplaza antes de montar el entrante, que entra
+    // desde el lado hacia el que se avanzó en el rail.
+    property string displayedCategory: "calendario"
+    property int categoryDirection: 1
+    // Categorías ya visitadas en esta apertura. Cada panel se crea la
+    // primera vez que se selecciona y queda vivo (oculto) mientras el
+    // submenú siga abierto: antes un solo Loader destruía y recreaba el
+    // panel completo en cada cambio, y eso era la lentitud al moverse.
+    property var visitedCategories: ({})
+
+    function markVisited(key) {
+        if (root.visitedCategories[key])
+            return;
+        const next = Object.assign({}, root.visitedCategories);
+        next[key] = true;
+        root.visitedCategories = next;
+    }
+
+    function categoryIndex(key) {
+        for (let i = 0; i < root.categories.length; ++i) {
+            if (root.categories[i].key === key)
+                return i;
+        }
+        return 0;
+    }
+
+    onCategoryChanged: {
+        if (!root.opened) {
+            root.displayedCategory = root.category;
+            return;
+        }
+        if (root.category === root.displayedCategory)
+            return;
+        root.categoryDirection =
+            root.categoryIndex(root.category)
+                >= root.categoryIndex(root.displayedCategory) ? 1 : -1;
+        // El panel entrante empieza a crearse ya, en paralelo al fundido.
+        root.markVisited(root.category);
+        categoryTransition.restart();
+    }
+
     readonly property var baseCategories: [
         { key: "rapidas", icon: "preferences-system", label: "Configs rápidas" },
         { key: "calendario", icon: "notifications", label: "Calendario" },
         { key: "musica", icon: "audio", label: "Música" },
+        { key: "audio", icon: "audio-volume-high", label: "Audio" },
         { key: "diseno", icon: "applications-graphics", label: "Diseño" },
         { key: "sistema", icon: "utilities-system-monitor", label: "Monitor del sistema" },
         { key: "configs", glyph: "猫", label: "Configs de Caparazón Shell" }
@@ -133,8 +177,11 @@ PanelWindow {
         if (root.opened) {
             root.closing = false;
             closeTimer.stop();
-            if (root.category === "calendario" && panelLoader.item && typeof panelLoader.item.resetToToday === "function")
-                panelLoader.item.resetToToday();
+            categoryTransition.stop();
+            root.displayedCategory = root.category;
+            root.markVisited(root.category);
+            if (root.category === "calendario" && calendarLoader.item && typeof calendarLoader.item.resetToToday === "function")
+                calendarLoader.item.resetToToday();
         } else {
             root.closing = true;
             closeTimer.restart();
@@ -166,9 +213,21 @@ PanelWindow {
 
     Item {
         id: card
-        anchors.centerIn: parent
-        width: root.cardWidth
-        height: root.cardHeight
+        // Posición entera: centrar a medio píxel hacía que la textura de
+        // la capa Liquid Glass se remuestreara torcida y las esquinas
+        // redondeadas salieran a veces como mordidas.
+        x: Math.round((parent.width - width) / 2 * ShellLayout.uiScale)
+            / ShellLayout.uiScale
+        y: Math.round((parent.height - height) / 2 * ShellLayout.uiScale)
+            / ShellLayout.uiScale
+        // Tamaño ajustado a la rejilla de píxeles físicos: a escala
+        // fraccionaria un ancho que no cae en píxel entero hacía que la
+        // textura de la capa del shader pintara una línea recta en un
+        // borde de la tarjeta.
+        width: Math.round(root.cardWidth * ShellLayout.uiScale)
+            / ShellLayout.uiScale
+        height: Math.round(root.cardHeight * ShellLayout.uiScale)
+            / ShellLayout.uiScale
         opacity: root.active ? 1 : 0
         scale: root.active ? 1 : 0.92
         transformOrigin: Item.Center
@@ -205,18 +264,19 @@ PanelWindow {
 
         RectangularShadow {
             anchors.fill: parent
-            visible: Theme.liquidGlass
-            radius: 24
+            visible: false && Theme.liquidGlass
+                && !GameMode.active
+            radius: ShellLayout.retroRadius(24)
             blur: 32
-            offset: Qt.vector2d(0, 16)
-            color: Qt.rgba(0, 0, 0, 0.38)
+            offset: Qt.vector2d(0, 10)
+            color: Qt.rgba(0, 0, 0, 0.35)
         }
 
         // En Liquid Glass el MultiEffect se destruye: si apunta a la misma
         // tarjeta que lleva el shader, comparte su textura y la encoge con
         // shadowScale (la tarjeta dejaría de cubrir su tamaño real).
         Loader {
-            active: !Theme.liquidGlass
+            active: !Theme.liquidGlass && !Theme.comic && !GameMode.active
             anchors.fill: parent
 
             sourceComponent: Component {
@@ -239,21 +299,102 @@ PanelWindow {
         Rectangle {
             id: cardSurface
             anchors.fill: parent
-            radius: 24
+            radius: ShellLayout.retroRadius(24)
             color: Theme.surface
-            border.width: ShellLayout.shellAccentBorder
-                ? Theme.shellOutlineWidth : 1
-            border.color: ShellLayout.shellAccentBorder
-                ? Theme.m3Primary : Theme.m3OutlineVariant
+            // El filo de énfasis lo pinta ShellOutline (trazo antialiased)
+            // en modo normal; aquí queda sólo el contorno estructural fino.
+            border.width: (ShellLayout.shellAccentBorder
+                && !Theme.liquidGlass) || Theme.liquidGlass || Theme.comic
+                ? 0 : 1
+            border.color: Theme.m3OutlineVariant
             // Normal: la dibuja el MultiEffect con su sombra. Liquid Glass:
             // esta capa hace de máscara del shader y la sombra la pone
             // RectangularShadow.
-            visible: Theme.liquidGlass
-            layer.enabled: Theme.liquidGlass
-            layer.effect: LiquidGlass {
-                uW: cardSurface.width
-                uH: cardSurface.height
-                glassAlpha: 0.68
+            visible: Theme.liquidGlass || Theme.comic || GameMode.active
+            layer.enabled: (Theme.liquidGlass || Theme.comic)
+                && !GameMode.active
+            layer.effect: Theme.pixel ? pixelEffect
+                : (Theme.acuarela ? acuarelaEffect
+                    : (Theme.crt ? crtEffect
+                        : (Theme.nevada ? nevadaEffect
+                    : (Theme.nebula ? nebulaEffect
+                    : (Theme.tela ? telaEffect
+                        : (Theme.comic ? comicEffect : liquidEffect))))))
+
+            property Component comicEffect: Component {
+                ComicSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 3.5
+                    dotAmount: 0.4
+                }
+            }
+
+            property Component pixelEffect: Component {
+                PixelSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 3.5
+                    dither: 0.55
+                }
+            }
+
+            property Component acuarelaEffect: Component {
+                AcuarelaSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 3.5
+                    wash: 0.65
+                }
+            }
+
+            property Component crtEffect: Component {
+                CrtSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: "#000000"
+                    outline: 2.5
+                    scan: 0.7
+                    grille: 0.55
+                }
+            }
+
+            property Component telaEffect: Component {
+                TelaSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 3.5
+                }
+            }
+
+            property Component nebulaEffect: Component {
+                NebulaSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 1.8
+                }
+            }
+
+            property Component nevadaEffect: Component {
+                NevadaSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 2
+                }
+            }
+
+            property Component liquidEffect: Component {
+                LiquidGlass {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    glassAlpha: 0.68
+                }
             }
         }
 
@@ -266,13 +407,13 @@ PanelWindow {
         ClippingRectangle {
             id: musicAmbient
             anchors.fill: parent
-            radius: 24
+            radius: ShellLayout.retroRadius(24)
             color: "transparent"
             readonly property bool compactAmbient: root.category === "musica"
-                && panelLoader.item && panelLoader.item.compact
+                && musicLoader.item && musicLoader.item.compact
             opacity: root.category === "musica"
-                && panelLoader.item
-                && panelLoader.item.ambientActive ? 1 : 0
+                && musicLoader.item
+                && musicLoader.item.ambientActive ? 1 : 0
 
             Behavior on opacity {
                 NumberAnimation {
@@ -287,8 +428,8 @@ PanelWindow {
                 id: musicAmbientImage
                 anchors.fill: parent
                 anchors.margins: -80
-                source: root.category === "musica" && panelLoader.item
-                    ? panelLoader.item.ambientSource : ""
+                source: root.category === "musica" && musicLoader.item
+                    ? musicLoader.item.ambientSource : ""
                 decodeSize: 320
                 duration: 520
                 opacity: Theme.lightSurface
@@ -390,14 +531,26 @@ PanelWindow {
             }
         }
 
-        // El borde de la tarjeta queda encima del fondo ambiental.
+        // El borde de la tarjeta queda encima del fondo ambiental: el
+        // estructural fino y, sobre él, el filo de énfasis, para que en
+        // Música no quede detrás del fondo dinámico ni se vea a trozos.
         Rectangle {
             anchors.fill: parent
-            radius: 24
+            radius: ShellLayout.retroRadius(24)
             color: "transparent"
             border.width: 1
             border.color: Theme.m3OutlineVariant
             opacity: musicAmbient.opacity
+        }
+
+        // Filo de énfasis con las esquinas lisas: el border del Rectangle
+        // se pixela en las curvas. En Liquid Glass no existe (prohibido).
+        ShellOutline {
+            anchors.fill: parent
+            radius: cardSurface.radius
+            outlineColor: Theme.shellOutlineColor
+            outlineWidth: Theme.shellOutlineWidth
+            visible: ShellLayout.shellAccentBorder && !Theme.liquidGlass
         }
 
         // Evita que un clic en el fondo de la tarjeta cierre el menú.
@@ -413,7 +566,7 @@ PanelWindow {
             y: root.railInset
             width: root.railWidth - 2 * root.railInset
             height: parent.height - 2 * root.railInset
-            radius: 18
+            radius: ShellLayout.retroRadius(18)
             color: "transparent"
 
             GlassCard {
@@ -474,41 +627,153 @@ PanelWindow {
                 bottomMargin: 18
             }
 
-            Loader {
-                id: panelLoader
+            Item {
+                id: panelTransition
                 anchors.fill: parent
-                // El panel acompana la tarjeta: fundido con lift propio;
-                // al cambiar de seccion el contenido ya esta asentado.
-                opacity: root.active ? 1 : 0
-                transform: Translate {
-                    y: root.active ? 0 : 16
-                    Behavior on y {
+                transformOrigin: Item.Center
+
+                // El contenido acompana la tarjeta: fundido con lift
+                // propio al abrir; al cambiar de seccion ya esta asentado.
+                Item {
+                    id: panelHost
+                    anchors.fill: parent
+                    opacity: root.active ? 1 : 0
+                    transform: Translate {
+                        y: root.active ? 0 : 16
+                        Behavior on y {
+                            NumberAnimation {
+                                duration: root.active ? root.animOpen : root.animClose
+                                easing.type: root.active ? Easing.OutQuint : Easing.OutCubic
+                            }
+                        }
+                    }
+                    Behavior on opacity {
                         NumberAnimation {
                             duration: root.active ? root.animOpen : root.animClose
                             easing.type: root.active ? Easing.OutQuint : Easing.OutCubic
                         }
                     }
+
+                Loader {
+                    anchors.fill: parent
+                    asynchronous: true
+                    active: root.visitedCategories["rapidas"] === true
+                    visible: root.displayedCategory === "rapidas"
+                    sourceComponent: quickComponent
                 }
-                Behavior on opacity {
+                Loader {
+                    id: calendarLoader
+                    anchors.fill: parent
+                    asynchronous: true
+                    active: root.visitedCategories["calendario"] === true
+                    visible: root.displayedCategory === "calendario"
+                    sourceComponent: calendarComponent
+                }
+                Loader {
+                    id: musicLoader
+                    anchors.fill: parent
+                    asynchronous: true
+                    active: root.visitedCategories["musica"] === true
+                    visible: root.displayedCategory === "musica"
+                    sourceComponent: musicComponent
+                }
+                Loader {
+                    anchors.fill: parent
+                    asynchronous: true
+                    active: root.visitedCategories["audio"] === true
+                    visible: root.displayedCategory === "audio"
+                    sourceComponent: audioComponent
+                }
+                Loader {
+                    anchors.fill: parent
+                    asynchronous: true
+                    active: root.visitedCategories["diseno"] === true
+                    visible: root.displayedCategory === "diseno"
+                    sourceComponent: designComponent
+                }
+                Loader {
+                    anchors.fill: parent
+                    asynchronous: true
+                    active: root.visitedCategories["sistema"] === true
+                    visible: root.displayedCategory === "sistema"
+                    sourceComponent: systemComponent
+                }
+                Loader {
+                    anchors.fill: parent
+                    asynchronous: true
+                    active: root.visitedCategories["configs"] === true
+                    visible: root.displayedCategory === "configs"
+                    sourceComponent: configComponent
+                }
+                Loader {
+                    anchors.fill: parent
+                    asynchronous: true
+                    active: root.visitedCategories["niri-configs"] === true
+                    visible: root.displayedCategory === "niri-configs"
+                    sourceComponent: niriConfigsComponent
+                }
+                }
+            }
+
+            // Cambio de categoría: sale desvaneciéndose hacia el lado
+            // contrario al avance y entra desde el lado del avance, con
+            // un respiro de escala. Corto a propósito (70 + 150 ms): a
+            // 340 ms se sentía lento. El fondo ambiental de Música ya se
+            // desvanece por su cuenta en paralelo.
+            SequentialAnimation {
+                id: categoryTransition
+
+                ParallelAnimation {
                     NumberAnimation {
-                        duration: root.active ? root.animOpen : root.animClose
-                        easing.type: root.active ? Easing.OutQuint : Easing.OutCubic
+                        target: panelTransition
+                        property: "opacity"
+                        to: 0
+                        duration: GameMode.active ? 0 : 70
+                        easing.type: Easing.InCubic
+                    }
+                    NumberAnimation {
+                        target: panelTransition
+                        property: "x"
+                        to: -root.categoryDirection * 14
+                        duration: GameMode.active ? 0 : 70
+                        easing.type: Easing.InCubic
+                    }
+                    NumberAnimation {
+                        target: panelTransition
+                        property: "scale"
+                        to: 0.99
+                        duration: GameMode.active ? 0 : 70
+                        easing.type: Easing.InCubic
                     }
                 }
-                sourceComponent: {
-                    if (root.category === "rapidas")
-                        return quickComponent;
-                    if (root.category === "niri-configs")
-                        return niriConfigsComponent;
-                    if (root.category === "configs")
-                        return configComponent;
-                    if (root.category === "diseno")
-                        return designComponent;
-                    if (root.category === "musica")
-                        return musicComponent;
-                    if (root.category === "sistema")
-                        return systemComponent;
-                    return calendarComponent;
+                ScriptAction {
+                    script: {
+                        root.displayedCategory = root.category;
+                        panelTransition.x = root.categoryDirection * 16;
+                    }
+                }
+                ParallelAnimation {
+                    NumberAnimation {
+                        target: panelTransition
+                        property: "opacity"
+                        to: 1
+                        duration: GameMode.active ? 0 : 150
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: panelTransition
+                        property: "x"
+                        to: 0
+                        duration: GameMode.active ? 0 : 150
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: panelTransition
+                        property: "scale"
+                        to: 1
+                        duration: GameMode.active ? 0 : 150
+                        easing.type: Easing.OutCubic
+                    }
                 }
             }
 
@@ -517,7 +782,7 @@ PanelWindow {
                 QuickSettingsPanel {
                     anchors.fill: parent
                     quickState: root.quickState
-                    active: root.active
+                    active: root.active && root.displayedCategory === "rapidas"
                     cpuUsage: root.cpuUsage
                     ramUsage: root.ramUsage
                     gpuUsage: root.gpuUsage
@@ -551,6 +816,14 @@ PanelWindow {
                 MusicPanel {
                     anchors.fill: parent
                     musicSettings: root.musicSettings
+                    active: root.active && root.displayedCategory === "musica"
+                }
+            }
+
+            Component {
+                id: audioComponent
+                AudioPanel {
+                    anchors.fill: parent
                 }
             }
 

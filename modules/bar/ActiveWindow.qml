@@ -86,7 +86,7 @@ Item {
             // Mismo fondo circular de cristal que el resto de la barra.
             GlassCard {
                 anchors.fill: parent
-                radius: width / 2
+                radius: ShellLayout.retroRadius(width / 2)
                 fill: Qt.lighter(Theme.chipHover, 1.3)
                 bevel: 5
             }
@@ -95,12 +95,11 @@ Item {
                 anchors.centerIn: parent
                 implicitSize: 16
                 source: root.iconSource
+                // El tinte de la barra manda sobre la app activa.
                 layer.enabled: true
                 layer.effect: MultiEffect {
-                    // Con el tintado de apps apagado (Configs) conserva los
-                    // colores del tema, igual que en el dock.
-                    colorization: ShellLayout.dockIconTint ? 1.0 : 0.0
-                    colorizationColor: Theme.iconTintMuted
+                    colorization: ShellLayout.barIconTint ? 1.0 : 0.0
+                    colorizationColor: Theme.iconTint
                 }
             }
         }

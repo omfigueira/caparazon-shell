@@ -57,7 +57,7 @@ def test_the_category_rail_is_a_raised_container(menu: Path) -> None:
     assert re.search(r"\bfill: Theme\.chip\n", background) is not None
     # Sin cristal, GlassCard pinta ese relleno tal cual.
     flat = re.search(
-        r"color: root\.glass\s*\? Theme\.\w+\s*:(.*?)\n\s*\n", card, re.DOTALL
+        r"color: root\.glass && !GameMode\.active\s*\? Theme\.\w+\s*:(.*?)\n\s*\n", card, re.DOTALL
     )
     assert flat is not None
     assert "root.fill" in flat.group(1)

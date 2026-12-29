@@ -18,6 +18,8 @@ HoverChip {
     property bool microphone: false
 
     property real level: audioNode && audioNode.audio ? audioNode.audio.volume : 0
+    signal activated()
+
     property bool muted: audioNode && audioNode.audio ? audioNode.audio.muted : false
 
     readonly property bool overdriven: !root.muted && root.level > 1.0001
@@ -35,7 +37,7 @@ HoverChip {
         BarIcons.volumeNames(root.muted, root.level, root.microphone))
 
     // El chip conserva su tamaño (28×26) para no desplazar nada.
-    radius: 13
+    radius: ShellLayout.retroRadius(13)
     color: "transparent"
 
     // El hover del chip base se sustituye por una pieza de cristal.
@@ -126,18 +128,24 @@ HoverChip {
         source: root.iconSource
         layer.enabled: true
         layer.effect: MultiEffect {
-            colorization: 1.0
+            colorization: ShellLayout.barIconTint ? 1.0 : 0.0
             colorizationColor: root.muted ? Theme.iconTintMuted : Theme.iconTint
         }
     }
 
     MouseArea {
         anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.PointingHandCursor
 
-        onClicked: {
-            if (root.audioNode && root.audioNode.audio)
-                root.audioNode.audio.muted = !root.audioNode.audio.muted;
+        // Clic: categoría Audio. Clic derecho: silencio.
+        onClicked: (mouse) => {
+            if (mouse.button === Qt.RightButton) {
+                if (root.audioNode && root.audioNode.audio)
+                    root.audioNode.audio.muted = !root.audioNode.audio.muted;
+            } else {
+                root.activated();
+            }
         }
 
         onWheel: function (wheel) {

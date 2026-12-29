@@ -19,21 +19,71 @@ Item {
     // Plegada o desplegada. El estado se recuerda en
     // ~/.config/caparazon/tray.json, así que sobrevive al reinicio.
     property bool collapsed: false
+    // La Barra dock pliega la bandeja por falta de sitio sin pisar la
+    // preferencia guardada del usuario.
+    property bool persistCollapsed: true
+    // Plegado automático por falta de espacio: se suma al del usuario.
+    property bool layoutCollapsed: false
+    property bool userCollapsed: false
+    readonly property int itemCount: rep.count
+
+    // Barra dock vertical sin alto para desplegar la columna: el botón de
+    // la bandeja abre una burbuja hacia el interior de la pantalla con los
+    // iconos en cuadrícula, en vez de quedarse muerto por el plegado que
+    // impone el layout. En línea todo sigue igual cuando sí hay sitio.
+    readonly property bool popupMode: root.vertical && root.layoutCollapsed
+    property bool popupOpened: false
+    property bool popupHovered: false
+
+    function closePopup() {
+        if (!root.popupOpened)
+            return;
+        root.popupOpened = false;
+        const active = root.trayMenuState ? root.trayMenuState.active : null;
+        if (active && typeof active.close === "function")
+            active.close();
+    }
+
+    function togglePopup() {
+        if (root.popupOpened)
+            root.closePopup();
+        else
+            root.popupOpened = true;
+    }
+
+    function refreshCollapsed() {
+        const next = root.layoutCollapsed || root.userCollapsed;
+        if (root.collapsed === next)
+            return;
+        root.collapsed = next;
+    }
+
+    onLayoutCollapsedChanged: {
+        root.syncing = true;
+        root.refreshCollapsed();
+        root.syncing = false;
+        // Si el layout vuelve a dar sitio, la columna se despliega en
+        // línea y la burbuja sobra.
+        if (!root.popupMode)
+            root.closePopup();
+    }
     // Barra abajo: los menús de bandeja tienen que abrir hacia arriba.
     property bool menusAbove: false
     // Barra vertical: la cápsula se apila en columna y crece hacia arriba.
     property bool vertical: false
     // Barra pegada al borde izquierdo: los menús salen hacia la derecha.
     property bool barAtLeft: false
+    property int barThickness: Theme.barHeight
     property bool syncing: false
 
     readonly property string configDir: Quickshell.env("HOME") + "/.config/caparazon"
     readonly property string configPath: root.configDir + "/tray.json"
 
     function setCollapsed(value) {
-        if (root.collapsed === value)
+        if (root.layoutCollapsed && !value)
             return;
-        root.collapsed = value;
+        root.userCollapsed = value;
+        root.refreshCollapsed();
     }
 
     function save() {
@@ -47,7 +97,7 @@ Item {
         writer.running = true;
     }
 
-    onCollapsedChanged: if (!root.syncing) root.save()
+    onCollapsedChanged: if (!root.syncing && root.persistCollapsed) root.save()
 
     Process {
         id: ensureFile
@@ -88,7 +138,8 @@ Item {
         function onLoaded() {
             // Si cambia desde otra barra, se aplica sin reescribir.
             root.syncing = true;
-            root.collapsed = adapter.collapsed === true;
+            root.userCollapsed = adapter.collapsed === true;
+            root.refreshCollapsed();
             root.syncing = false;
         }
     }
@@ -111,38 +162,6 @@ Item {
             duration: root.foldDuration
             easing.type: Easing.OutCubic
         }
-    }
-
-    // Algunos AppIndicator de Flatpak publican el IconName como una ruta
-    // absoluta (/usr/share/icons/...). Si no existe fuera del sandbox, se usa
-    // el nombre del icono para que lo resuelva el tema del host. Si existe se
-    // respeta: Proton VPN trae los suyos en su carpeta y ningún tema los tiene.
-    function normalizeIcon(source) {
-        const prefix = "image://icon/";
-        if (!source || source.indexOf(prefix) !== 0)
-            return source;
-        let rest = source.substring(prefix.length);
-        let query = "";
-        const q = rest.indexOf("?");
-        if (q >= 0) {
-            query = rest.substring(q);
-            rest = rest.substring(0, q);
-        }
-        let decoded = rest;
-        try {
-            decoded = decodeURIComponent(rest);
-        } catch (e) {
-            return source;
-        }
-        if (decoded.charAt(0) !== "/")
-            return source;
-        const direct = String(Quickshell.iconPath(decoded, true));
-        if (direct.length > 0)
-            return direct;
-        let name = decoded.split("/").pop();
-        name = name.replace(/\.(png|svg|webp)$/i, "");
-        name = name.replace(/\.tray-(idle|recording|paused)$/i, "");
-        return prefix + name + query;
     }
 
     // Plegada ocupa lo mismo que un círculo de estado; desplegada, la
@@ -199,7 +218,7 @@ Item {
         height: root.vertical
             ? root.height
             : (root.collapsed ? 26 : root.capsuleHeight)
-        radius: Math.min(width, height) / 2
+        radius: ShellLayout.retroRadius(Math.min(width, height) / 2)
         clip: true
         // El fondo de cristal vive dentro: la cápsula sólo recorta la fila
         // de iconos. Plegada usa el acento claro; desplegada, vidrio oscuro
@@ -244,308 +263,16 @@ Item {
             id: rep
             model: SystemTray.items
 
-        delegate: HoverChip {
-            id: item
-            required property var modelData
-            required property int index
-
-            implicitWidth: 26
-            implicitHeight: 26
-            // Siguen reservando su sitio para que la fila no salte; se
-            // funden y encogen, de derecha a izquierda. Al terminar el
-            // fundido desaparecen del todo (visible false): la fila deja de
-            // desbordarse sobre los anillos y robarles el hover.
-            enabled: !root.collapsed
-            visible: !root.collapsed || opacity > 0.01
-            opacity: root.collapsed ? 0 : 1
-            scale: root.collapsed ? 0.7 : 1
-
-            Behavior on opacity {
-                NumberAnimation {
-                    // Sin `delay` en Qt Quick: el escalón va en la
-                    // duración, así el último icono de la fila se va antes.
-                    duration: root.foldDuration - 140
-                        + (rep.count - 1 - index) * 22
-                    easing.type: Easing.OutCubic
-                }
-            }
-
-            Behavior on scale {
-                NumberAnimation {
-                    // Sin `delay` en Qt Quick: el escalón va en la
-                    // duración, así el último icono de la fila se va antes.
-                    duration: root.foldDuration - 140
-                        + (rep.count - 1 - index) * 22
-                    easing.type: Easing.OutCubic
-                }
-            }
-            // La cápsula ya es el fondo del grupo; el hover no debe pintar
-            // otro bloque encima del icono seleccionado.
-            color: "transparent"
-
-            // SystemTrayItem.icon ya es una URL usable por Image
-            // (image://qspixmap/... para pixmaps, image://icon/... para temas).
-            IconImage {
-                id: trayIcon
-                anchors.centerIn: parent
-                implicitSize: 16
-                transformOrigin: Item.Center
-                source: root.normalizeIcon(item.modelData.icon)
-                scale: trayHover.hovered ? 1.08 : 1.0
-
-                Behavior on scale {
-                    NumberAnimation { duration: Theme.durFast; easing.type: Easing.OutCubic }
-                }
-
-                layer.enabled: true
-                layer.effect: MultiEffect {
-                    // Mismo ajuste que el dock: apagado, colores del tema.
-                    colorization: ShellLayout.dockIconTint ? 1.0 : 0.0
-                    colorizationColor: Theme.iconTintMuted
-                }
-            }
-
-            SequentialAnimation {
-                id: trayWobble
-                loops: 1
-
-                NumberAnimation {
-                    target: trayIcon
-                    property: "rotation"
-                    to: 12
-                    duration: 90
-                    easing.type: Easing.OutQuad
-                }
-                NumberAnimation {
-                    target: trayIcon
-                    property: "rotation"
-                    to: -9
-                    duration: 95
-                    easing.type: Easing.InOutQuad
-                }
-                NumberAnimation {
-                    target: trayIcon
-                    property: "rotation"
-                    to: 6
-                    duration: 85
-                    easing.type: Easing.InOutQuad
-                }
-                NumberAnimation {
-                    target: trayIcon
-                    property: "rotation"
-                    to: -3
-                    duration: 75
-                    easing.type: Easing.InOutQuad
-                }
-                NumberAnimation {
-                    target: trayIcon
-                    property: "rotation"
-                    to: 0
-                    duration: 85
-                    easing.type: Easing.OutCubic
-                }
-                PauseAnimation { duration: 240 }
-            }
-
-            NumberAnimation {
-                id: trayResetTilt
-                target: trayIcon
-                property: "rotation"
-                to: 0
-                duration: 120
-                easing.type: Easing.OutCubic
-            }
-
-            // Mismo retardo que el tooltip de recursos. El cierre espera un
-            // poco para que el puntero pueda pasar del icono a la burbuja.
-            Timer {
-                id: hoverOpenTimer
-                interval: 350
-                repeat: false
-                onTriggered: {
-                    if (root.collapsed || !trayHover.hovered
-                            || !item.modelData || !item.modelData.hasMenu)
-                        return;
-                    const active = root.trayMenuState
-                        ? root.trayMenuState.active
-                        : null;
-                    if (active && active !== trayMenu
-                            && typeof active.close === "function")
-                        active.close();
-                    if (!trayMenu.opened)
-                        trayMenu.open();
-                }
-            }
-
-            Timer {
-                id: hoverCloseTimer
-                interval: 250
-                repeat: false
-                onTriggered: {
-                    if (trayHover.hovered || trayMenu.menuHovered
-                            || submenu.menuHovered)
-                        return;
-                    if (trayMenu.opened)
-                        trayMenu.close();
-                }
-            }
-
-            HoverHandler {
-                id: trayHover
-
-                onHoveredChanged: {
-                    if (hovered) {
-                        hoverCloseTimer.stop();
-                        trayResetTilt.stop();
-                        trayWobble.restart();
-                        if (item.modelData && item.modelData.hasMenu)
-                            hoverOpenTimer.restart();
-                    } else {
-                        hoverOpenTimer.stop();
-                        trayWobble.stop();
-                        trayResetTilt.start();
-                        if (trayMenu.opened)
-                            hoverCloseTimer.restart();
-                    }
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                property bool menuWasOpenOnPress: false
-
-                onPressed: menuWasOpenOnPress = trayMenu.opened
-
-                function toggleMenu() {
-                    if (trayMenu.opened)
-                        trayMenu.close();
-                    else
-                        trayMenu.open();
-                }
-
-                onClicked: function (mouse) {
-                    if (root.collapsed)
-                        return;
-
-                    const tray = item.modelData;
-
-                    // Si el menú ya estaba abierto al pulsar, este clic debe
-                    // cerrarlo, no reabrirlo. Especialmente cuando el popup
-                    // perdió el foco al pulsar y ya se cerró solo.
-                    if (menuWasOpenOnPress) {
-                        menuWasOpenOnPress = false;
-                        if (trayMenu.opened)
-                            trayMenu.close();
-                        return;
-                    }
-
-                    if (mouse.button === Qt.MiddleButton) {
-                        tray.secondaryActivate();
-                        return;
-                    }
-                    if (mouse.button === Qt.LeftButton && !tray.onlyMenu) {
-                        tray.activate();
-                        return;
-                    }
-                    if (tray.hasMenu) {
-                        toggleMenu();
-                        return;
-                    }
-                    tray.secondaryActivate();
-                }
-
-                onWheel: function (wheel) {
-                    item.modelData.scroll(wheel.angleDelta.y, false);
-                }
-            }
-
-            TrayMenu {
-                id: trayMenu
-                menuHandle: item.modelData.menu
-                anchorItem: item
-                menuState: root.trayMenuState
+            delegate: TrayItem {
+                itemCount: rep.count
+                collapsed: root.collapsed
+                trayMenuState: root.trayMenuState
                 menusAbove: root.menusAbove
                 vertical: root.vertical
                 barAtLeft: root.barAtLeft
-                anchorEdge: root.menusAbove ? Edges.Bottom : Edges.Top
-                anchorGravity: root.menusAbove ? Edges.Top : Edges.Bottom
-
-                onSubmenuRequested: function (handle, anchor) {
-                    if (!handle)
-                        return;
-                    // El hover puede pedir el mismo submenú varias veces al
-                    // entrar/salir de la fila. No volver a abrirlo ni a
-                    // pedir layout otra vez: eso provocaba el parpadeo y
-                    // la carga lenta ocasional.
-                    if (submenu.opened) {
-                        if (submenu.menuHandle === handle)
-                            return;
-                        // Otro submenú distinto: cerrar antes de cambiar el
-                        // handle evita que QsMenuOpener se quede con el
-                        // layout anterior mientras el popup sigue visible.
-                        submenu.close();
-                    }
-                    submenu.menuHandle = handle;
-                    submenu.anchorItem = anchor;
-                    trayMenu.openChild(submenu);
-                    // openChild() ya manda sendOpened(). Quickshell 0.3.2
-                    // no carga los hijos de un DBusMenuItem al abrir un
-                    // QsMenuOpener; forzamos el layout una vez y otra en el
-                    // siguiente ciclo para cuando el backend responde tarde.
-                    if (typeof handle.updateLayout === "function") {
-                        handle.updateLayout();
-                        Qt.callLater(function () {
-                            if (submenu.opened && submenu.menuHandle === handle)
-                                handle.updateLayout();
-                        });
-                    }
-                }
-            }
-
-            // Un nivel de submenú (suficiente para Steam: Juegos → juego).
-            // Se abre a la izquierda porque la bandeja vive a la derecha.
-            TrayMenu {
-                id: submenu
-                menuHandle: null
-                anchorItem: item
-                parentMenu: trayMenu
-                centerAnchor: false
-                grabFocus: false
-                vertical: root.vertical
-                barAtLeft: root.barAtLeft
-                // Se abre a la izquierda y alineado con la fila que lo invoca.
-                anchorEdge: Edges.Left | Edges.Top
-                anchorGravity: Edges.Left | Edges.Bottom
-                anchorAdjustment: PopupAdjustment.SlideY
-
-                onActivated: trayMenu.close()
-            }
-
-            Connections {
-                target: trayMenu
-                function onMenuHoveredChanged() {
-                    if (trayMenu.menuHovered) {
-                        hoverCloseTimer.stop();
-                    } else if (!trayHover.hovered) {
-                        hoverCloseTimer.restart();
-                    }
-                }
-            }
-
-            Connections {
-                target: submenu
-                function onMenuHoveredChanged() {
-                    if (submenu.menuHovered) {
-                        hoverCloseTimer.stop();
-                    } else if (!trayHover.hovered && !trayMenu.menuHovered) {
-                        hoverCloseTimer.restart();
-                    }
-                }
+                barThickness: root.barThickness
             }
         }
-    }
 
         // Plegar/desplegar la bandeja. Vive en el borde derecho de la
         // cápsula: al plegarla, los iconos se van hacia la izquierda.
@@ -563,7 +290,12 @@ Item {
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.setCollapsed(!root.collapsed)
+                onClicked: {
+                    if (root.popupMode)
+                        root.togglePopup();
+                    else
+                        root.setCollapsed(!root.collapsed);
+                }
             }
         }
 
@@ -588,7 +320,7 @@ Item {
         anchors.horizontalCenter: root.vertical ? capsule.horizontalCenter : undefined
         preferredRendererType: Shape.CurveRenderer
         rotation: root.vertical
-            ? (root.collapsed ? -90 : 90)
+            ? ((root.collapsed && !root.popupOpened) ? -90 : 90)
             : (root.collapsed ? 180 : 0)
         transformOrigin: Item.Center
 
@@ -601,7 +333,7 @@ Item {
 
         ShapePath {
             strokeWidth: chevron.thickness
-            strokeColor: root.collapsed
+            strokeColor: root.collapsed && !root.popupOpened
                 ? Theme.m3OnPrimary
                 : Theme.iconTintMuted
             fillColor: "transparent"
@@ -616,6 +348,138 @@ Item {
             PathLine {
                 x: chevron.centerX - chevron.halfWidth
                 y: chevron.centerY + chevron.halfHeight
+            }
+        }
+    }
+
+    // Burbuja de bandeja para la Barra dock vertical apretada: misma
+    // gramática visual que los controles de música y el menú «⋯» —cristal
+    // anclado al botón, creciendo hacia el interior y alineada por abajo
+    // para no salirse por el borde inferior de la pantalla.
+    PopupWindow {
+        id: trayPopup
+
+        readonly property int bleed: 12
+        // Aire entre el cristal de la barra y el cuerpo de la burbuja.
+        // El botón vive centrado en la barra, así que el ancla tiene que
+        // descontar ese margen interior o la burbuja queda pegada al filo.
+        readonly property int barGap: 6
+        readonly property int anchorInset: Math.max(0, bleed - barGap)
+        readonly property int anchorSideOffset:
+            Math.round((Theme.barHeight - root.width) / 2) + barGap - bleed
+        readonly property int columns: root.itemCount <= 4 ? 2 : 3
+        readonly property int maxHeight: Math.min(
+            380, (screen ? screen.height : 1080) - 160)
+
+        visible: root.popupOpened
+        color: "transparent"
+        grabFocus: false
+
+        anchor.item: root
+        anchor.edges: root.barAtLeft
+            ? (Edges.Left | Edges.Bottom)
+            : (Edges.Right | Edges.Bottom)
+        anchor.gravity: root.barAtLeft
+            ? (Edges.Right | Edges.Top)
+            : (Edges.Left | Edges.Top)
+        anchor.adjustment: PopupAdjustment.SlideY
+        anchor.rect.x: (root.barAtLeft
+            ? root.width + trayPopup.anchorSideOffset
+            : -trayPopup.anchorSideOffset)
+            - ShellLayout.popupAnchorOffsetX(trayPopup.screen)
+        anchor.rect.y: root.height + trayPopup.anchorInset
+            - ShellLayout.popupAnchorOffsetY(trayPopup.screen)
+        anchor.rect.width: 1
+        anchor.rect.height: 1
+
+        implicitWidth: popupBody.width + bleed * 2
+        implicitHeight: popupBody.height + bleed * 2
+        mask: Region { item: popupBody }
+
+        Shortcut {
+            sequence: "Escape"
+            enabled: root.popupOpened
+            onActivated: root.closePopup()
+        }
+
+        Item {
+            anchors.fill: parent
+            opacity: root.popupOpened ? 1 : 0
+            Behavior on opacity {
+                NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+            }
+
+            Item {
+                id: popupBody
+                x: trayPopup.bleed
+                y: trayPopup.bleed
+                width: popupGrid.implicitWidth + 12
+                height: Math.max(44, Math.min(
+                    popupGrid.implicitHeight + 12, trayPopup.maxHeight))
+
+                MultiEffect {
+                    source: popupBubble
+                    anchors.fill: popupBubble
+                    blurMax: 24
+                    shadowEnabled: true
+                    shadowColor: Theme.shadowColor
+                    shadowOpacity: 0.20
+                    shadowBlur: 0.32
+                    shadowHorizontalOffset: root.barAtLeft ? 3 : -3
+                    shadowVerticalOffset: 0
+                }
+
+                Rectangle {
+                    id: popupBubble
+                    anchors.fill: parent
+                    color: "transparent"
+
+                    GlassCard {
+                        anchors.fill: parent
+                        radius: ShellLayout.retroRadius(16)
+                        fill: Theme.surface
+                    }
+                }
+
+                HoverHandler {
+                    onHoveredChanged: root.popupHovered = hovered
+                }
+
+                Flickable {
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    contentWidth: popupGrid.implicitWidth + 12
+                    contentHeight: popupGrid.implicitHeight + 12
+                    interactive: contentHeight > height
+
+                    Grid {
+                        id: popupGrid
+                        x: 6
+                        y: 6
+                        columns: trayPopup.columns
+                        columnSpacing: 2
+                        rowSpacing: 2
+
+                        Repeater {
+                            model: SystemTray.items
+
+                            delegate: TrayItem {
+                                itemCount: root.itemCount
+                                collapsed: root.collapsed
+                                inPopup: true
+                                cellSize: 34
+                                popupColumns: trayPopup.columns
+                                trayMenuState: root.trayMenuState
+                                menusAbove: root.menusAbove
+                                vertical: root.vertical
+                                barAtLeft: root.barAtLeft
+                                barThickness: root.barThickness
+                                onChosen: root.closePopup()
+                            }
+                        }
+                    }
+                }
             }
         }
     }

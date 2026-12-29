@@ -39,11 +39,11 @@ def test_the_ambient_background_covers_the_whole_card() -> None:
     assert "visible: !musicAmbient.compactAmbient" in ambient
     assert "visible: musicAmbient.compactAmbient" in ambient
     assert "orientation: Gradient.Vertical" in ambient
-    assert "panelLoader.item.compact" in ambient
+    assert "musicLoader.item.compact" in ambient
 
-    assert "radius: 24" in ambient
-    assert "panelLoader.item.ambientSource" in ambient
-    assert "panelLoader.item.ambientActive" in ambient
+    assert "retroRadius(24)" in ambient
+    assert "musicLoader.item.ambientSource" in ambient
+    assert "musicLoader.item.ambientActive" in ambient
     assert "blurEnabled: true" in ambient
     assert "blurMax: 110" in ambient
     assert "saturation: 0.35" in ambient
@@ -68,7 +68,7 @@ def test_cover_and_ambient_crossfade_on_track_change() -> None:
     assert "VinylDisc {" in panel
     assert "artSource: root.coverSource" in panel
     assert "CrossfadeImage {" in ambient
-    assert "panelLoader.item.ambientSource" in ambient
+    assert "musicLoader.item.ambientSource" in ambient
     assert "scale: 1.06 - 0.06 * enter" in fade
     assert "property int duration: 480" in fade
     assert "duration: 520" in ambient
@@ -230,7 +230,7 @@ def test_progress_and_controls_share_one_pill_row() -> None:
     )[0]
 
     assert "height: 72" in controls
-    assert "radius: 24" in controls
+    assert "retroRadius(24)" in controls
     # El fondo translúcido es la GlassCard, detrás de la fila.
     background = controls[
         controls.index("GlassCard {"):controls.index("id: controlsRow")

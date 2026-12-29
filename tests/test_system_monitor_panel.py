@@ -33,7 +33,7 @@ def test_the_system_category_loads_its_panel() -> None:
     """Elegir la categoría carga el panel del monitor."""
     contents = SECOND_MENU.read_text(encoding="utf-8")
 
-    assert 'root.category === "sistema"' in contents
+    assert 'root.displayedCategory === "sistema"' in contents
     assert "systemComponent" in contents
     assert "SystemMonitorPanel {" in contents
 
@@ -55,7 +55,7 @@ def test_the_panel_uses_the_same_card_style_as_the_other_panels() -> None:
         start = contents.index(f"id: {card}\n")
         glass = contents.index("GlassCard {", start)
         background = contents[glass:contents.index("}", glass)]
-        assert "radius: 16" in contents[start:glass], card
+        assert "retroRadius(16)" in contents[start:glass], card
         assert f"radius: {card}.radius" in background, card
         assert "fill: Theme.chip\n" in background, card
     assert "font.family: Theme.fontUI" in contents

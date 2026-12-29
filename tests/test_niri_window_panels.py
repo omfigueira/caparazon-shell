@@ -196,7 +196,7 @@ def test_dropdown_follows_the_quick_settings_floating_menu_style() -> None:
     assert "fill: Theme.chip\n" in background
     assert "border.width: 1" in background
     assert "border.color: Theme.m3Outline" in background
-    assert "radius: root.compact ? 8 : 10" in dropdown
+    assert "radius: ShellLayout.retroRadius(root.compact ? 8 : 10)" in dropdown
     assert "border.width: root.open ? 1 : 0" in dropdown
     assert (
         'border.color: root.open ? Theme.m3Primary : "transparent"'
@@ -265,7 +265,7 @@ def test_window_preview_is_a_theme_gradient_and_sliders_are_inline() -> None:
     windows = WINDOWS.read_text(encoding="utf-8")
     start = windows.index("id: preview")
     preview = windows[start:windows.index("ColumnLayout {", start)]
-    assert "radius: 10" in preview
+    assert "retroRadius(10)" in preview
     assert "gradient: Gradient {" in preview
     assert "Theme.m3Primary" in preview
     assert "Theme.m3Secondary" in preview

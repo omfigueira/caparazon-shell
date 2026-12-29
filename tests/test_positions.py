@@ -14,6 +14,7 @@ SHELL = REPOSITORY_ROOT / "shell.qml"
 PANEL = REPOSITORY_ROOT / "modules" / "secondmenu" / "ShellConfigPanel.qml"
 BAR = REPOSITORY_ROOT / "modules" / "bar" / "Bar.qml"
 TRAY = REPOSITORY_ROOT / "modules" / "bar" / "Tray.qml"
+TRAY_ITEM = REPOSITORY_ROOT / "modules" / "bar" / "TrayItem.qml"
 TRAY_MENU = REPOSITORY_ROOT / "modules" / "bar" / "TrayMenu.qml"
 DOCK = REPOSITORY_ROOT / "modules" / "dock" / "Dock.qml"
 MUSIC_WIDGET = REPOSITORY_ROOT / "modules" / "dock" / "MusicWidget.qml"
@@ -86,8 +87,9 @@ def test_the_tray_menus_open_away_from_the_edge() -> None:
 
     assert "property bool menusAbove: false" in tray
     assert "menusAbove: bar.atBottom" in bar
-    assert "root.menusAbove ? Edges.Bottom : Edges.Top" in tray
-    assert "root.menusAbove ? Edges.Top : Edges.Bottom" in tray
+    item = TRAY_ITEM.read_text(encoding="utf-8")
+    assert "root.menusAbove ? Edges.Bottom : Edges.Top" in item
+    assert "root.menusAbove ? Edges.Top : Edges.Bottom" in item
     # En vertical la bandeja abre su menú hacia el interior y sin cola.
     assert "menusAbove: true" in bar
     assert "vertical: true" in bar
@@ -155,7 +157,7 @@ def test_the_compact_music_tile_keeps_only_the_cover() -> None:
     )
 
     assert "property bool compact: false" in contents
-    assert "implicitWidth: compact ? 44" in contents
+    assert "implicitWidth: compact ? 40" in contents
     assert contents.count("visible: !root.compact") == 2
 
 
@@ -187,22 +189,22 @@ def test_the_vertical_buttons_expand_inside_the_card() -> None:
     widget = MUSIC_WIDGET.read_text(encoding="utf-8")
 
     # El despliegue lo decide el hover de la propia tarjeta, sin temporizador.
-    assert "readonly property bool musicExpanded: dock.vertical && musicTile.hovering" in contents
-    assert "expanded: dock.musicExpanded" in contents
+    assert "readonly property bool musicPopupOpen: dock.vertical" in contents
+    assert "opened: dock.musicPopupOpen" in contents
     assert "musicDeployOpen" not in contents
 
     # El cristal se calcula con el largo plegado y sigue al contenido animado.
     assert "readonly property int restContent: dock.vertical" in contents
     assert "readonly property int collapsedLength: Math.max(308," in contents
-    assert "dock.deployAnimating" in contents
+    assert "musicPopupGrace" in contents
     assert "parent.height\n                - (dock.collapsedLength + 2 * dock.lengthPad)) / 2" in contents
 
-    # La tarjeta lleva sus tres botones dentro y se pliega con la altura.
+    # La tarjeta lleva el mini visualizador; los botones van en el popup.
     assert "property bool expanded: false" in widget
-    assert "readonly property int buttonsHeight: 76" in widget
+    assert "LevelsSource" in widget and "miniBands" in widget
     assert "Behavior on height {" in widget
-    # Tres en la fila horizontal y los mismos tres apilados en la columna.
-    assert widget.count("MusicButton {") == 6
+    # Sólo la fila horizontal lleva botones; en columna van en el popup.
+    assert widget.count("MusicButton {") == 3
     assert contents.count("MusicButton {") == 0
 
 
@@ -238,3 +240,28 @@ def test_the_category_is_named_after_the_shell() -> None:
     assert "Configs de Caparazón Shell" in rail
     assert "Configs de la shell" not in rail
     assert "Configs de la shell" not in PANEL.read_text(encoding="utf-8")
+
+
+def test_floating_menus_compensate_the_secondary_screen_offset() -> None:
+    """Con QT_SCALE_FACTOR != 1, los PopupWindow se desplazan en pantallas
+    que no están en el origen (192 px en un segundo monitor a x=1920 con
+    escala 0.9). Cada menú flotante resta la compensación de ShellLayout
+    en su ancla para quedar pegado a la barra en cualquier pantalla.
+    """
+    layout = LAYOUT.read_text(encoding="utf-8")
+    assert "function popupAnchorOffsetX(screen)" in layout
+    assert "screen.x * (1 - root.uiScale)" in layout
+    assert "screen.y * (1 - root.uiScale)" in layout
+
+    for path in (
+        REPOSITORY_ROOT / "modules" / "bar" / "Tray.qml",
+        REPOSITORY_ROOT / "modules" / "bar" / "TrayMenu.qml",
+        REPOSITORY_ROOT / "modules" / "bar" / "Clock.qml",
+        REPOSITORY_ROOT / "modules" / "bar" / "ResourceRing.qml",
+        REPOSITORY_ROOT / "modules" / "bar" / "BarDockMusicControls.qml",
+        REPOSITORY_ROOT / "modules" / "bar" / "BarDockOverflowPopup.qml",
+        REPOSITORY_ROOT / "modules" / "dock" / "DockMenu.qml",
+    ):
+        contents = path.read_text(encoding="utf-8")
+        assert "ShellLayout.popupAnchorOffsetX(" in contents, path.name
+        assert "ShellLayout.popupAnchorOffsetY(" in contents, path.name

@@ -2,9 +2,11 @@ import Quickshell
 import Quickshell.Services.Mpris
 import Quickshell.Widgets
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Shapes
 import "../../theme"
 import "../../components"
+import "../music"
 import "../music/ArtUrls.js" as ArtUrls
 import "../profile"
 
@@ -129,11 +131,12 @@ Item {
 
     property real displayPosition: 0
 
-    // En la columna vertical no cabe la tarjeta ancha: se queda la carátula y,
-    // al pasar el puntero, la tarjeta se estira hacia abajo con los controles.
+    // En la columna vertical no cabe la tarjeta ancha: carátula arriba y
+    // un mini visualizador de cuatro barritas debajo. Los controles ya no
+    // despliegan la tarjeta hacia abajo: salen en un popup al hover.
     property bool compact: false
 
-    // Lo pone el dock: el puntero está encima (despliega) y la orientación.
+    // El puntero está encima: el dock abre con esto el popup de controles.
     property bool hovering: false
     property bool expanded: false
 
@@ -142,15 +145,28 @@ Item {
     // pista de YouTube eso arrastra TLS y el decodificador de imágenes.
     property bool orientationActive: true
 
-    readonly property int cardHeight: 42
-    readonly property int buttonsHeight: 76
+    // Modo barra dock: cover más pequeño, sólo título (sin artista) y altura
+    // reducida para que quepa dentro de la barra de 40 px.
+    property bool barDock: false
 
-    // Alto con los controles fuera: el dock usa `cardHeight` para calcular el
-    // largo del cristal con la tarjeta plegada.
+    // En los estilos con shader la tarjeta grande se superpone al
+    // efecto: usa el tamaño chico de la barra dock.
+    readonly property bool smallCard: root.barDock || Theme.comic || Theme.pixel || Theme.acuarela || Theme.crt || Theme.tela
+
+    // En vertical la tarjeta crece un poco para que quepan la carátula y
+    // las barritas del mini visualizador.
+    readonly property int cardHeight: root.compact ? 72
+        : (root.smallCard ? 36 : 42)
+
     readonly property int targetHeight: root.cardHeight
-        + (root.compact && root.expanded ? root.buttonsHeight : 0)
 
-    implicitWidth: compact ? 44 : (hasPlayer ? 256 : 0)
+    implicitWidth: compact ? 40
+        : (smallCard ? (root.hovering ? 216 : 172)
+            : (hasPlayer ? (root.hovering ? 258 : 214) : 0))
+
+    Behavior on width {
+        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+    }
     implicitHeight: root.cardHeight
     // En columna los controles se guardan dentro de la tarjeta al plegarse.
     clip: root.compact
@@ -199,7 +215,7 @@ Item {
     }
 
     Timer {
-        interval: 250
+        interval: 1000
         repeat: true
         running: root.player !== null && root.player.isPlaying
         onTriggered: root.syncPosition()
@@ -219,32 +235,89 @@ Item {
         id: card
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.leftMargin: root.barDock && root.smallCard ? 8 : (root.compact && root.smallCard ? 4 : 0)
+        anchors.rightMargin: root.barDock && root.smallCard ? 8 : (root.compact && root.smallCard ? 4 : 0)
         // En columna la tarjeta abraza sólo la carátula; los controles van
         // sueltos sobre el cristal.
-        height: root.compact ? root.cardHeight : parent.height
-        radius: 12
+        height: root.compact ? root.cardHeight
+            : (root.barDock && root.smallCard ? 28 : (root.smallCard ? 36 : parent.height))
+        y: Math.round((parent.height - height) / 2)
+        radius: ShellLayout.retroRadius(12)
         fill: Theme.chip
+        // Sin shader del estilo: el fondo de la carátula es su efecto.
+        plain: true
     }
+
+
+    ClippingRectangle {
+        id: ambient
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: root.barDock && root.smallCard ? 8 : (root.compact && root.smallCard ? 4 : 0)
+        anchors.rightMargin: root.barDock && root.smallCard ? 8 : (root.compact && root.smallCard ? 4 : 0)
+        height: card.height
+        y: card.y
+        radius: ShellLayout.retroRadius(12)
+        color: "transparent"
+        opacity: ambientImage.hasImage ? 1 : 0
+
+        Behavior on opacity {
+            NumberAnimation { duration: 320; easing.type: Easing.OutCubic }
+        }
+
+        CrossfadeImage {
+            id: ambientImage
+            anchors.fill: parent
+            anchors.margins: -36
+            source: root.hasPlayer && root.orientationActive
+                ? root.coverSource : ""
+            decodeSize: 160
+            duration: 520
+            opacity: 0.85
+            layer.enabled: ambient.opacity > 0
+            layer.effect: MultiEffect {
+                blurEnabled: true
+                blur: 1.0
+                blurMax: 72
+                saturation: 0.45
+            }
+        }
+
+        // Velo para que título y botones se lean sobre cualquier carátula.
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            opacity: 0.38
+        }
+    }
+
 
     Row {
         id: row
-        anchors.fill: parent
-        anchors.leftMargin: root.compact ? 3 : 8
-        anchors.rightMargin: root.compact ? 3 : 8
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: card.height
+        y: card.y
+        anchors.leftMargin: root.compact ? (root.smallCard ? 7 : 1) : 8
+        anchors.rightMargin: root.compact ? 1 : 8
         spacing: root.compact ? 0 : 7
 
         // Cover circular con anillo de progreso y giro lento. En horizontal
         // se centra en la fila; en columna va arriba porque los controles
-        // se apilan debajo.
+        // se apilan debajo. En barra dock el cover es más pequeño.
         Item {
-            y: root.compact ? 2 : Math.round((parent.height - height) / 2)
-            width: 38
-            height: 38
+            id: coverBox
+            x: root.compact ? Math.round((parent.width - width) / 2) : 0
+            y: root.compact ? 6 : Math.round((parent.height - height) / 2)
+            width: root.smallCard ? 26 : 38
+            height: root.smallCard ? 26 : 38
 
             ClippingRectangle {
                 anchors.centerIn: parent
-                width: 34
-                height: 34
+                width: root.smallCard ? 22 : 34
+                height: root.smallCard ? 22 : 34
+                // La carátula siempre es un círculo, también en Retro: la
+                // forma de la shell cuadra el cristal, no la portada.
                 radius: width / 2
                 color: Theme.chipHover
 
@@ -256,8 +329,8 @@ Item {
                     // decodificador de imágenes aunque no se vea.
                     source: root.hasPlayer && root.orientationActive
                         ? root.coverSource : ""
-                    sourceSize.width: 34
-                    sourceSize.height: 34
+                    sourceSize.width: root.smallCard ? 22 : 34
+                    sourceSize.height: root.smallCard ? 22 : 34
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     // Los navegadores reutilizan la misma ruta temporal para
@@ -309,10 +382,15 @@ Item {
                     capStyle: ShapePath.RoundCap
 
                     PathAngleArc {
-                        centerX: 19
-                        centerY: 19
-                        radiusX: 17
-                        radiusY: 17
+                        // Ojo: dentro de PathAngleArc, `parent` no es la
+                        // caja del cover; si se usa, el anillo toma el tamaño
+                        // del widget entero y se ovala. Hay que nombrar la
+                        // caja. El radio deja el stroke (2 px) centrado en
+                        // el borde del cover, sea cual sea su tamaño.
+                        centerX: coverBox.width / 2
+                        centerY: coverBox.height / 2
+                        radiusX: coverBox.width / 2 - 2
+                        radiusY: coverBox.height / 2 - 2
                         startAngle: -90
                         sweepAngle: 360
                     }
@@ -327,10 +405,10 @@ Item {
                         : ShapePath.FlatCap
 
                     PathAngleArc {
-                        centerX: 19
-                        centerY: 19
-                        radiusX: 17
-                        radiusY: 17
+                        centerX: coverBox.width / 2
+                        centerY: coverBox.height / 2
+                        radiusX: coverBox.width / 2 - 2
+                        radiusY: coverBox.height / 2 - 2
                         startAngle: -90
                         sweepAngle: 360 * root.progress
                     }
@@ -341,25 +419,75 @@ Item {
         Column {
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.compact
-            width: 120
+            // El título conserva siempre su espacio: quien crece al
+            // aparecer Anterior/Siguiente es la tarjeta entera.
+            width: root.smallCard ? 90 : 120
             spacing: 1
 
-            Text {
+            // Título en marquesina: si no cabe, gira en loop infinito
+            // con dos copias del texto, sin retroceder.
+            Item {
+                id: titleClip
                 width: parent.width
-                text: root.trackTitle !== "" ? root.trackTitle : "Sin título"
-                color: Theme.text
-                font.family: Theme.fontUI
-                font.pixelSize: 12
-                font.weight: Font.DemiBold
-                elide: Text.ElideRight
-                maximumLineCount: 1
+                height: root.smallCard ? 14 : 15
+                clip: true
+
+                Row {
+                    id: titleScroll
+                    spacing: 28
+
+                    readonly property real overflow:
+                        Math.max(0, titleText.implicitWidth - titleClip.width)
+                    readonly property real loopWidth:
+                        titleText.implicitWidth + spacing
+
+                    Text {
+                        id: titleText
+                        text: root.trackTitle !== "" ? root.trackTitle : "Sin título"
+                        color: ambientImage.hasImage ? "#ffffff" : Theme.text
+                        font.family: Theme.fontUI
+                        font.pixelSize: root.smallCard ? 11 : 12
+                        font.weight: Font.DemiBold
+                        maximumLineCount: 1
+                        // Pista nueva: la marquesina arranca desde el
+                        // principio, no desde donde iba la anterior.
+                        onTextChanged: titleScroll.x = 0
+                    }
+
+                    Text {
+                        visible: titleScroll.overflow > 0
+                        text: titleText.text
+                        color: titleText.color
+                        font: titleText.font
+                        maximumLineCount: 1
+                    }
+
+                    SequentialAnimation on x {
+                        running: titleScroll.overflow > 0 && root.hasPlayer
+                        loops: Animation.Infinite
+                        // Al parar (el título ya cabe tras cambiar de
+                        // estilo o de pista) la animación dejaba x en
+                        // negativo y el título quedaba fuera del
+                        // recorte, invisible hasta recrear el widget.
+                        onRunningChanged: if (!running) titleScroll.x = 0
+                        PauseAnimation { duration: 1200 }
+                        NumberAnimation {
+                            from: 0
+                            to: -titleScroll.loopWidth
+                            duration: Math.max(600, titleScroll.loopWidth * 28)
+                            easing.type: Easing.Linear
+                        }
+                    }
+                }
             }
 
             Text {
                 width: parent.width
-                visible: root.trackArtist !== ""
+                // En barra dock sólo se muestra el título, no el artista.
+                visible: !root.smallCard && root.trackArtist !== ""
                 text: root.trackArtist
-                color: Theme.textDim
+                color: ambientImage.hasImage
+                    ? Qt.rgba(1, 1, 1, 0.75) : Theme.textDim
                 font.family: Theme.fontUI
                 font.pixelSize: 10
                 elide: Text.ElideRight
@@ -371,13 +499,29 @@ Item {
             id: controls
             anchors.verticalCenter: parent.verticalCenter
             visible: !root.compact
-            width: 68
             spacing: 1
 
-            MusicButton {
-                icon: "media-skip-backward-symbolic"
-                available: root.player !== null && root.player.canGoPrevious
-                onActivated: if (root.player) root.player.previous()
+            // Anterior y Siguiente viven ocultos y aparecen al pasar el
+            // puntero; sólo Pausa queda siempre a la vista. Iconos de
+            // salto: un triangulito con su rayita, no el doble de avance.
+            Item {
+                width: root.hovering ? 22 : 0
+                height: 24
+                clip: true
+                opacity: root.hovering ? 1 : 0
+
+                Behavior on width {
+                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                }
+                Behavior on opacity {
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+
+                MusicButton {
+                    icon: "media-skip-backward-symbolic"
+                    available: root.player !== null && root.player.canGoPrevious
+                    onActivated: if (root.player) root.player.previous()
+                }
             }
 
             MusicButton {
@@ -388,47 +532,71 @@ Item {
                 onActivated: if (root.player) root.player.togglePlaying()
             }
 
-            MusicButton {
-                icon: "media-skip-forward-symbolic"
-                available: root.player !== null && root.player.canGoNext
-                onActivated: if (root.player) root.player.next()
+            Item {
+                width: root.hovering ? 22 : 0
+                height: 24
+                clip: true
+                opacity: root.hovering ? 1 : 0
+
+                Behavior on width {
+                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                }
+                Behavior on opacity {
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+
+                MusicButton {
+                    icon: "media-skip-forward-symbolic"
+                    available: root.player !== null && root.player.canGoNext
+                    onActivated: if (root.player) root.player.next()
+                }
             }
         }
     }
 
-    // Controles de la columna: mismos botones que en horizontal, apilados
-    // bajo la carátula. Se pliegan con la tarjeta.
-    Column {
-        id: compactControls
+    // Mini visualizador de la columna: cuatro barritas con los niveles
+    // reales, para que se note que la música está sonando.
+    // Cada barrita lee una zona distinta del espectro (graves, medios
+    // bajos, medios altos y agudos): si leyeran bandas vecinas subirían
+    // y bajarían juntas y no se distinguiría el movimiento.
+    LevelsSource {
+        id: miniLevels
+        bars: 48
+        active: root.compact && root.orientationActive && root.hasPlayer
+        playing: root.player !== null && root.player.isPlaying
+    }
+
+    readonly property var miniBands: [3, 12, 24, 38]
+
+    Row {
         visible: root.compact
-        enabled: root.expanded
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.cardHeight + 4
-        spacing: 0
-        opacity: root.expanded ? 1 : 0
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 8
+        height: 15
+        spacing: 4
 
-        Behavior on opacity {
-            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-        }
+        Repeater {
+            model: 4
 
-        MusicButton {
-            icon: "media-skip-backward-symbolic"
-            available: root.player !== null && root.player.canGoPrevious
-            onActivated: if (root.player) root.player.previous()
-        }
+            delegate: Rectangle {
+                required property int index
+                anchors.bottom: parent.bottom
+                width: 3.5
+                radius: 1.75
+                color: ambientImage.hasImage
+                    ? "#ffffff" : Theme.m3Primary
+                opacity: root.player && root.player.isPlaying ? 0.95 : 0.4
+                // Curva de contraste: las diferencias entre zonas se
+                // exageran para que cada barrita baile a su ritmo.
+                height: 3 + Math.pow(Math.min(1,
+                    (miniLevels.levels[root.miniBands[index]] || 0) * 1.15),
+                    1.6) * 12
 
-        MusicButton {
-            icon: root.player && root.player.isPlaying
-                ? "media-playback-pause-symbolic"
-                : "media-playback-start-symbolic"
-            available: root.player !== null && root.player.canTogglePlaying
-            onActivated: if (root.player) root.player.togglePlaying()
-        }
-
-        MusicButton {
-            icon: "media-skip-forward-symbolic"
-            available: root.player !== null && root.player.canGoNext
-            onActivated: if (root.player) root.player.next()
+                Behavior on height {
+                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                }
+            }
         }
     }
 

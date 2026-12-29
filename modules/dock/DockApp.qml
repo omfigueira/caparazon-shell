@@ -15,6 +15,9 @@ Item {
     // "right". Coloca el punto de app abierta del lado exterior del icono,
     // hacia el filo del cristal.
     property string placement: "bottom"
+    // Tamaño del icono: la tira de la Barra dock lo encoge con la celda
+    // (36 -> 24, 32 -> 22, 28 -> 20) antes de esconder apps.
+    property int iconSize: 24
 
     readonly property bool atTop: placement === "top"
     readonly property bool atLeft: placement === "left"
@@ -54,7 +57,7 @@ function iconSourceFromCandidates() {
     IconImage {
         id: appIcon
         anchors.centerIn: parent
-        implicitSize: 24
+        implicitSize: root.iconSize
         transformOrigin: Item.Center
         scale: hover.hovered ? 1.07 : 1.0
         transform: Translate {
@@ -151,7 +154,7 @@ function iconSourceFromCandidates() {
             : (root.atTop ? 0 : parent.height - height)
         width: 4
         height: 4
-        radius: width / 2
+        radius: ShellLayout.retroRadius(width / 2)
         color: root.dotColor
         opacity: root.focused ? 1.0 : 0.65
 
@@ -176,7 +179,7 @@ function iconSourceFromCandidates() {
         }
         width: 17
         height: 17
-        radius: width / 2
+        radius: ShellLayout.retroRadius(width / 2)
         color: Theme.m3Primary
         border.width: 2
         border.color: Theme.surface

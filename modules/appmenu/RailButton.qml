@@ -29,7 +29,7 @@ Item {
     // m3Primary / chipHover y el icono conserva su tinte de siempre.
     GlassCard {
         anchors.fill: parent
-        radius: 11
+        radius: ShellLayout.retroRadius(11)
         fill: Theme.chipHover
         // Sin cristal, el logo sin tinte también se selecciona con el acento.
         hoverFill: root.selected ? Theme.m3Primary : Theme.chipHover

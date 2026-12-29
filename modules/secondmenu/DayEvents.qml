@@ -13,12 +13,14 @@ Item {
     // el fondo propio para no duplicar el marco.
     property bool showCard: true
 
+    signal deleteRequested(string id)
+
     readonly property string emptyLabel: "Sin eventos este día"
     readonly property int count: root.events ? root.events.length : 0
 
     GlassCard {
         anchors.fill: parent
-        radius: 16
+        radius: ShellLayout.retroRadius(16)
         fill: Theme.chip
         visible: root.showCard
     }
@@ -54,7 +56,7 @@ Item {
                 anchors.topMargin: 4
                 width: 8
                 height: 8
-                radius: 4
+                radius: ShellLayout.retroRadius(4)
                 color: entry.model.color || Theme.textDim
             }
 
@@ -81,10 +83,29 @@ Item {
                 elide: Text.ElideRight
             }
 
+            // Borrar un evento local.
+            Text {
+                visible: !!entry.model.local_id
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                text: "×"
+                color: Theme.textDim
+                font.family: Theme.fontUI
+                font.pixelSize: 14
+
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.deleteRequested(entry.model.local_id)
+                }
+            }
+
             Text {
                 anchors.left: dot.right
                 anchors.leftMargin: 8
                 anchors.right: parent.right
+                anchors.rightMargin: entry.model.local_id ? 18 : 0
                 anchors.top: parent.top
                 anchors.topMargin: 16
                 text: entry.model.name

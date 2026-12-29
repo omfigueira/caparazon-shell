@@ -120,12 +120,12 @@ def test_the_dock_keeps_sizing_itself_from_its_content() -> None:
     assert "dockWidth = targetWidth;" in dock
 
 
-def test_the_quick_settings_toggle_replaces_capture_without_removing_it() -> None:
+def test_the_gaming_toggle_replaces_capture_without_removing_it() -> None:
     quick = contents(QUICK)
 
-    assert 'title: "Modo Marea"' in quick
-    assert "active: ShellLayout.mareaOn" in quick
-    assert "onActivated: ShellLayout.toggleMarea()" in quick
+    assert 'title: "Modo Gaming"' in quick
+    assert "active: GameMode.active" in quick
+    assert "onActivated: GameMode.toggleManual()" in quick
     assert 'title: "Captura"' not in quick
     # La lógica de captura se queda: función y proceso siguen disponibles.
     assert "function takeScreenshot()" in quick
@@ -271,7 +271,7 @@ def block(source: str, opening: str) -> str:
 FEED_SIMULATION = """
 const qml = JSON.parse(require("fs").readFileSync(0, "utf8"));
 let now = 0, queue = [], launches = 0, alive = false;
-const root = { clients: 0 }, scope = { root };
+const root = { clients: 0 }, scope = { root, GameMode: { active: false } };
 const run = body => new Function(...Object.keys(scope), body)(
     ...Object.values(scope));
 const at = (delay, action) => {
@@ -342,6 +342,12 @@ launches = 0;
 wait(10000);
 out.idleLaunches = launches;
 out.idleAlive = alive;
+// Modo Gaming: con clientes, el sampler no vuelve hasta que se apaga.
+scope.GameMode.active = true;
+launches = 0;
+run(qml.acquire);
+wait(10000);
+out.gamingLaunches = launches;
 console.log(JSON.stringify(out));
 """
 
@@ -382,6 +388,7 @@ def test_the_shared_sampler_restarts_if_it_dies_with_clients() -> None:
     assert result["returned"], "un cliente que vuelve al parar no lo arrancó"
     assert result["idleLaunches"] == 0
     assert not result["idleAlive"], "quedó un sampler sin clientes"
+    assert result["gamingLaunches"] == 0, "arrancó en Modo Gaming"
 
 
 def test_a_live_sampler_is_not_relaunched_in_a_loop() -> None:

@@ -26,6 +26,14 @@ PopupWindow {
     // altura del icono (derecha si la barra está a la izquierda y viceversa).
     property bool vertical: false
     property bool barAtLeft: false
+    // El icono vive dentro de la barra y el menú se ancla a su borde real.
+    // En la burbuja de bandeja el icono flota fuera de la barra y el menú
+    // se ancla al propio icono.
+    property bool anchorAtBarEdge: true
+    // Distancia lateral del ancla cuando el icono no vive en la barra
+    // (burbuja de bandeja): deja el menú fuera de la burbuja, con aire.
+    property int anchorSideOffset: 6
+    property int barThickness: Theme.barHeight
     property bool opened: false
     // El puntero está dentro de la burbuja; el icono de la bandeja lo usa
     // para no cerrar el menú al pasar del icono a la burbuja.
@@ -150,31 +158,37 @@ PopupWindow {
     // inferior queda 7 px por encima del borde real. Anclamos el popup al
     // borde real de la barra, no al del icono.
     readonly property real barBottomInItem: anchorItem
-        ? (Theme.barHeight + anchorItem.height) / 2
+        ? (root.barThickness + anchorItem.height) / 2
         : 0
     // En vertical, borde interior de la barra en coordenadas del icono.
     readonly property real barInnerInItem: anchorItem
         ? (root.barAtLeft
-            ? (Theme.barHeight + anchorItem.width) / 2
-            : -(Theme.barHeight - anchorItem.width) / 2)
+            ? (root.barThickness + anchorItem.width) / 2
+            : -(root.barThickness - anchorItem.width) / 2)
         : 0
 
     // Sin cola: la burbuja flota junto al borde real de la barra (el cuerpo
     // queda inset bleed por la sombra, igual que los globos de los anillos).
     // Menú raíz: punto central en el icono. Submenú: todo el alto del icono.
-    anchor.rect.x: centerAnchor
+    anchor.rect.x: (centerAnchor
         ? (root.vertical
-            ? Math.round(root.barInnerInItem
-                + (root.barAtLeft ? 6 : -6))
+            ? (root.anchorAtBarEdge
+                ? Math.round(root.barInnerInItem
+                    + (root.barAtLeft ? 6 : -6))
+                : (anchorItem
+                    ? (root.barAtLeft
+                        ? anchorItem.width + root.anchorSideOffset
+                        : -root.anchorSideOffset)
+                    : 0))
             : (anchorItem ? anchorItem.width / 2 : 0))
-        : 0
-    anchor.rect.y: centerAnchor
+        : 0) - ShellLayout.popupAnchorOffsetX(root.screen)
+    anchor.rect.y: (centerAnchor
         ? (root.vertical
             ? Math.round((anchorItem ? anchorItem.height : 0) / 2)
             : (menusAbove
-                ? -(Theme.barHeight - (anchorItem ? anchorItem.height : 0)) / 2 - 6
-                : barBottomInItem + 6))
-        : 0
+                ? -(root.barThickness - (anchorItem ? anchorItem.height : 0)) / 2 - 6 + root.bleed
+                : barBottomInItem + 6 - root.bleed))
+        : 0) - ShellLayout.popupAnchorOffsetY(root.screen)
     anchor.rect.width: centerAnchor ? 1 : (anchorItem ? anchorItem.width : 1)
     anchor.rect.height: centerAnchor ? 1 : (anchorItem ? anchorItem.height : 1)
 
@@ -237,7 +251,7 @@ PopupWindow {
 
                 GlassCard {
                     anchors.fill: parent
-                    radius: 16
+                    radius: ShellLayout.retroRadius(16)
                     fill: Theme.surface
                 }
             }
@@ -287,7 +301,7 @@ PopupWindow {
                                 visible: !entry.separator
                                 anchors.fill: parent
                                 anchors.margins: 4
-                                radius: 8
+                                radius: ShellLayout.retroRadius(8)
                                 color: hover.hovered && entry.entryEnabled
                                     ? Theme.chipHover
                                     : "transparent"

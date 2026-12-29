@@ -66,6 +66,23 @@ ACCENT_THEME_DESCRIPTOR_PERLA="$REPO/integration/theme/accent-theme-perla.toml"
 ACCENT_THEME_DESCRIPTOR_GHOST="$REPO/integration/theme/accent-theme-ghost.toml"
 ACCENT_THEME_DESCRIPTOR_MAMBA_NEGRA="$REPO/integration/theme/accent-theme-mamba-negra.toml"
 ACCENT_THEME_DESCRIPTOR_LIQUID_GLASS="$REPO/integration/theme/accent-theme-liquid-glass.toml"
+ACCENT_THEME_DESCRIPTOR_COMIC="$REPO/integration/theme/accent-theme-comic.toml"
+ACCENT_THEME_DESCRIPTOR_VIDRIO_MAMBA="$REPO/integration/theme/accent-theme-vidrio-mamba.toml"
+ACCENT_THEME_DESCRIPTOR_TINTA_MAMBA="$REPO/integration/theme/accent-theme-tinta-mamba.toml"
+ACCENT_THEME_DESCRIPTOR_CRISTAL_ANIME="$REPO/integration/theme/accent-theme-cristal-anime.toml"
+ACCENT_THEME_DESCRIPTOR_MAMBA_ANIME="$REPO/integration/theme/accent-theme-mamba-anime.toml"
+ACCENT_THEME_DESCRIPTOR_PIXEL="$REPO/integration/theme/accent-theme-pixel.toml"
+ACCENT_THEME_DESCRIPTOR_PIXEL_MAMBA="$REPO/integration/theme/accent-theme-pixel-mamba.toml"
+ACCENT_THEME_DESCRIPTOR_NEON="$REPO/integration/theme/accent-theme-neon.toml"
+ACCENT_THEME_DESCRIPTOR_ACUARELA="$REPO/integration/theme/accent-theme-acuarela.toml"
+ACCENT_THEME_DESCRIPTOR_ACUARELA_MAMBA="$REPO/integration/theme/accent-theme-acuarela-mamba.toml"
+ACCENT_THEME_DESCRIPTOR_CRT="$REPO/integration/theme/accent-theme-crt.toml"
+ACCENT_THEME_DESCRIPTOR_TELA="$REPO/integration/theme/accent-theme-tela.toml"
+ACCENT_THEME_DESCRIPTOR_NEBULA="$REPO/integration/theme/accent-theme-nebula.toml"
+ACCENT_THEME_DESCRIPTOR_NEVADA="$REPO/integration/theme/accent-theme-nevada.toml"
+ACCENT_THEME_DESCRIPTOR_TELA_MAMBA="$REPO/integration/theme/accent-theme-tela-mamba.toml"
+ACCENT_THEME_DESCRIPTOR_NEBULA_MAMBA="$REPO/integration/theme/accent-theme-nebula-mamba.toml"
+ACCENT_THEME_DESCRIPTOR_NEVADA_MAMBA="$REPO/integration/theme/accent-theme-nevada-mamba.toml"
 ACCENT_THEME_TOKENS="$REPO/integration/theme/required-tokens.txt"
 ACCENT_THEME_TEMPLATE_DIR="$CONFIG_HOME/accent-theme/templates/caparazon-shell"
 ACCENT_THEME_TEMPLATE_DIR_OLED="$CONFIG_HOME/accent-theme/templates/caparazon-shell-oled"
@@ -73,12 +90,46 @@ ACCENT_THEME_TEMPLATE_DIR_PERLA="$CONFIG_HOME/accent-theme/templates/caparazon-s
 ACCENT_THEME_TEMPLATE_DIR_GHOST="$CONFIG_HOME/accent-theme/templates/caparazon-shell-ghost"
 ACCENT_THEME_TEMPLATE_DIR_MAMBA_NEGRA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-mamba-negra"
 ACCENT_THEME_TEMPLATE_DIR_LIQUID_GLASS="$CONFIG_HOME/accent-theme/templates/caparazon-shell-liquid-glass"
+ACCENT_THEME_TEMPLATE_DIR_COMIC="$CONFIG_HOME/accent-theme/templates/caparazon-shell-comic"
+ACCENT_THEME_TEMPLATE_DIR_VIDRIO_MAMBA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-vidrio-mamba"
+ACCENT_THEME_TEMPLATE_DIR_TINTA_MAMBA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-tinta-mamba"
+ACCENT_THEME_TEMPLATE_DIR_CRISTAL_ANIME="$CONFIG_HOME/accent-theme/templates/caparazon-shell-cristal-anime"
+ACCENT_THEME_TEMPLATE_DIR_MAMBA_ANIME="$CONFIG_HOME/accent-theme/templates/caparazon-shell-mamba-anime"
+ACCENT_THEME_TEMPLATE_DIR_PIXEL="$CONFIG_HOME/accent-theme/templates/caparazon-shell-pixel"
+ACCENT_THEME_TEMPLATE_DIR_PIXEL_MAMBA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-pixel-mamba"
+ACCENT_THEME_TEMPLATE_DIR_NEON="$CONFIG_HOME/accent-theme/templates/caparazon-shell-neon"
+ACCENT_THEME_TEMPLATE_DIR_ACUARELA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-acuarela"
+ACCENT_THEME_TEMPLATE_DIR_ACUARELA_MAMBA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-acuarela-mamba"
+ACCENT_THEME_TEMPLATE_DIR_CRT="$CONFIG_HOME/accent-theme/templates/caparazon-shell-crt"
+ACCENT_THEME_TEMPLATE_DIR_TELA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-tela"
+ACCENT_THEME_TEMPLATE_DIR_NEBULA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-nebula"
+ACCENT_THEME_TEMPLATE_DIR_NEVADA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-nevada"
+ACCENT_THEME_TEMPLATE_DIR_TELA_MAMBA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-tela-mamba"
+ACCENT_THEME_TEMPLATE_DIR_NEBULA_MAMBA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-nebula-mamba"
+ACCENT_THEME_TEMPLATE_DIR_NEVADA_MAMBA="$CONFIG_HOME/accent-theme/templates/caparazon-shell-nevada-mamba"
 ACCENT_THEME_INSTALLED_DESCRIPTOR="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_OLED="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-oled.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_PERLA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-perla.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_GHOST="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-ghost.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_MAMBA_NEGRA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-mamba-negra.toml"
 ACCENT_THEME_INSTALLED_DESCRIPTOR_LIQUID_GLASS="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-liquid-glass.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_COMIC="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-comic.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_VIDRIO_MAMBA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-vidrio-mamba.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_TINTA_MAMBA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-tinta-mamba.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_CRISTAL_ANIME="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-cristal-anime.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_MAMBA_ANIME="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-mamba-anime.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_PIXEL="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-pixel.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_PIXEL_MAMBA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-pixel-mamba.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_NEON="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-neon.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_ACUARELA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-acuarela.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_ACUARELA_MAMBA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-acuarela-mamba.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_CRT="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-crt.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_TELA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-tela.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_NEBULA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-nebula.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_NEVADA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-nevada.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_TELA_MAMBA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-tela-mamba.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_NEBULA_MAMBA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-nebula-mamba.toml"
+ACCENT_THEME_INSTALLED_DESCRIPTOR_NEVADA_MAMBA="$CONFIG_HOME/accent-theme/templates.d/caparazon-shell-nevada-mamba.toml"
 ACCENT_THEME_PALETTES=(
     "$HOME/.cache/caparazon/colors.json"
     "$HOME/.cache/caparazon/colors-oled.json"
@@ -86,6 +137,23 @@ ACCENT_THEME_PALETTES=(
     "$HOME/.cache/caparazon/colors-ghost.json"
     "$HOME/.cache/caparazon/colors-mamba-negra.json"
     "$HOME/.cache/caparazon/colors-liquid-glass.json"
+    "$HOME/.cache/caparazon/colors-comic.json"
+    "$HOME/.cache/caparazon/colors-vidrio-mamba.json"
+    "$HOME/.cache/caparazon/colors-tinta-mamba.json"
+    "$HOME/.cache/caparazon/colors-cristal-anime.json"
+    "$HOME/.cache/caparazon/colors-mamba-anime.json"
+    "$HOME/.cache/caparazon/colors-pixel.json"
+    "$HOME/.cache/caparazon/colors-pixel-mamba.json"
+    "$HOME/.cache/caparazon/colors-neon.json"
+    "$HOME/.cache/caparazon/colors-acuarela.json"
+    "$HOME/.cache/caparazon/colors-acuarela-mamba.json"
+    "$HOME/.cache/caparazon/colors-crt.json"
+    "$HOME/.cache/caparazon/colors-tela.json"
+    "$HOME/.cache/caparazon/colors-tela-mamba.json"
+    "$HOME/.cache/caparazon/colors-nebula.json"
+    "$HOME/.cache/caparazon/colors-nebula-mamba.json"
+    "$HOME/.cache/caparazon/colors-nevada.json"
+    "$HOME/.cache/caparazon/colors-nevada-mamba.json"
 )
 # Dependencias que hacen falta en cualquier compositor.
 REQUIRED_THEME_DEPENDENCIES=(matugen python3 inotifywait flock git)
@@ -983,6 +1051,40 @@ register_caparazon_theme() {
         --descriptor "$ACCENT_THEME_DESCRIPTOR_MAMBA_NEGRA"
     suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-liquid-glass \
         --descriptor "$ACCENT_THEME_DESCRIPTOR_LIQUID_GLASS"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-comic \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_COMIC"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-vidrio-mamba \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_VIDRIO_MAMBA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-tinta-mamba \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_TINTA_MAMBA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-cristal-anime \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_CRISTAL_ANIME"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-mamba-anime \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_MAMBA_ANIME"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-pixel \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_PIXEL"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-pixel-mamba \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_PIXEL_MAMBA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-neon \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_NEON"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-acuarela \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_ACUARELA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-acuarela-mamba \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_ACUARELA_MAMBA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-crt \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_CRT"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-tela \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_TELA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-tela-mamba \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_TELA_MAMBA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-nebula \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_NEBULA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-nebula-mamba \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_NEBULA_MAMBA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-nevada \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_NEVADA"
+    suelto "$ACCENT_THEME_BIN" register --app caparazon-shell-nevada-mamba \
+        --descriptor "$ACCENT_THEME_DESCRIPTOR_NEVADA_MAMBA"
     register_app_templates
     suelto "$ACCENT_THEME_BIN" generate
 }
@@ -1166,12 +1268,46 @@ list_theme_targets() {
         "$ACCENT_THEME_INSTALLED_DESCRIPTOR_GHOST" \
         "$ACCENT_THEME_INSTALLED_DESCRIPTOR_MAMBA_NEGRA" \
         "$ACCENT_THEME_INSTALLED_DESCRIPTOR_LIQUID_GLASS" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_COMIC" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_VIDRIO_MAMBA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_TINTA_MAMBA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_CRISTAL_ANIME" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_MAMBA_ANIME" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_PIXEL" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_PIXEL_MAMBA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_NEON" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_ACUARELA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_ACUARELA_MAMBA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_CRT" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_TELA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_TELA_MAMBA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_NEBULA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_NEBULA_MAMBA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_NEVADA" \
+        "$ACCENT_THEME_INSTALLED_DESCRIPTOR_NEVADA_MAMBA" \
         "$ACCENT_THEME_TEMPLATE_DIR" \
         "$ACCENT_THEME_TEMPLATE_DIR_OLED" \
         "$ACCENT_THEME_TEMPLATE_DIR_PERLA" \
         "$ACCENT_THEME_TEMPLATE_DIR_GHOST" \
         "$ACCENT_THEME_TEMPLATE_DIR_MAMBA_NEGRA" \
-        "$ACCENT_THEME_TEMPLATE_DIR_LIQUID_GLASS"
+        "$ACCENT_THEME_TEMPLATE_DIR_LIQUID_GLASS" \
+        "$ACCENT_THEME_TEMPLATE_DIR_COMIC" \
+        "$ACCENT_THEME_TEMPLATE_DIR_VIDRIO_MAMBA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_TINTA_MAMBA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_CRISTAL_ANIME" \
+        "$ACCENT_THEME_TEMPLATE_DIR_MAMBA_ANIME" \
+        "$ACCENT_THEME_TEMPLATE_DIR_PIXEL" \
+        "$ACCENT_THEME_TEMPLATE_DIR_PIXEL_MAMBA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_NEON" \
+        "$ACCENT_THEME_TEMPLATE_DIR_ACUARELA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_ACUARELA_MAMBA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_CRT" \
+        "$ACCENT_THEME_TEMPLATE_DIR_TELA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_TELA_MAMBA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_NEBULA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_NEBULA_MAMBA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_NEVADA" \
+        "$ACCENT_THEME_TEMPLATE_DIR_NEVADA_MAMBA"
     target cache "$CONFIG_HOME/accent-theme/matugen.toml" "$CACHE_HOME/accent-theme"
     # Las instalaciones antiguas registraban siempre todas las aplicaciones.
     if [ "$(theme_scope)" = "apps" ] || previous_install; then

@@ -124,7 +124,7 @@ def test_frame_loops_keep_motion_smooth_even_if_the_sampler_stalls() -> None:
     expected = {
         "swell": "interval: 16",
         "aurora": "interval: 16",
-        "led": "interval: 33",
+        "led": "interval: 42",
         "segments": "interval: 33",
         "embers": "interval: 33",
         "sparkles": "interval: 33",

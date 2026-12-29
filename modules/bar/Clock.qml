@@ -21,6 +21,15 @@ Item {
     // Posición de la barra para orientar el globo de ayuda.
     property bool tipAbove: false
     property bool barAtLeft: false
+    // Barra dock: en vertical el modo captura no cabe en la ranura del
+    // reloj (la cápsula es mucho más alta que la hora apilada y se
+    // encimaba sobre lanzador, escritorios y música). Ahí la cápsula vive
+    // en una burbuja hacia el interior, como la bandeja.
+    property bool barDock: false
+    // Grosor real de la barra que lo acoge (la Barra dock horizontal es
+    // 4 px más gruesa); las anclas de opciones/globo lo usan en horizontal.
+    property int barThickness: Theme.barHeight
+    readonly property bool capturePopupMode: root.vertical && root.barDock
     // Modo captura: muestra los iconos de captura y grabación en lugar del reloj.
     property bool captureMode: false
     // Estado de la grabación en curso.
@@ -72,7 +81,8 @@ Item {
             : (root.captureMode ? capturePill.implicitWidth : row.implicitWidth))
     implicitHeight: root.vertical
         ? (root.showingToast ? toastPill.implicitHeight
-            : (root.captureMode ? capturePill.implicitHeight : column.implicitHeight))
+            : (root.captureMode && !root.capturePopupMode
+                ? capturePill.implicitHeight : column.implicitHeight))
         : Theme.barHeight
 
     readonly property var clockLocale: Qt.locale("es_MX")
@@ -255,7 +265,7 @@ Item {
             visible: root.recording
             width: 7
             height: 7
-            radius: 3.5
+            radius: ShellLayout.retroRadius(3.5)
             color: Theme.m3Error
 
             SequentialAnimation on opacity {
@@ -301,8 +311,11 @@ Item {
     Column {
         id: column
         visible: root.vertical && opacity > 0
-        opacity: (root.captureMode || root.showingToast) ? 0 : 1
-        scale: (root.captureMode || root.showingToast) ? 0.94 : 1.0
+        // En burbuja el reloj se queda: la cápsula flota a su lado.
+        opacity: ((root.captureMode && !root.capturePopupMode)
+            || root.showingToast) ? 0 : 1
+        scale: ((root.captureMode && !root.capturePopupMode)
+            || root.showingToast) ? 0.94 : 1.0
         anchors.centerIn: parent
         spacing: 0
 
@@ -319,7 +332,7 @@ Item {
             visible: root.recording
             width: 6
             height: 6
-            radius: 3
+            radius: ShellLayout.retroRadius(3)
             color: Theme.m3Error
 
             SequentialAnimation on opacity {
@@ -370,6 +383,9 @@ Item {
 
     Rectangle {
         id: capturePill
+        // En la Barra dock vertical la cápsula se muda a la burbuja; en el
+        // resto de posiciones sigue en su ranura, como siempre.
+        parent: root.capturePopupMode ? capturePopupBody : root
         anchors.centerIn: parent
         opacity: root.captureMode ? 1 : 0
         scale: root.captureMode ? 1.0 : 0.92
@@ -379,7 +395,7 @@ Item {
         implicitHeight: root.vertical ? captureContent.height + 12 : 32
         width: implicitWidth
         height: implicitHeight
-        radius: Math.min(width, height) / 2
+        radius: ShellLayout.retroRadius(Math.min(width, height) / 2)
         color: Qt.rgba(Theme.m3Primary.r, Theme.m3Primary.g,
             Theme.m3Primary.b, 0.16)
 
@@ -421,7 +437,7 @@ Item {
                     id: captureButton
                     width: 28
                     height: 28
-                    radius: 8
+                    radius: ShellLayout.retroRadius(8)
                     color: "transparent"
 
                     IconImage {
@@ -431,7 +447,7 @@ Item {
                         scale: captureMA.containsMouse ? 1.08 : 1.0
                         layer.enabled: true
                         layer.effect: MultiEffect {
-                            colorization: 1.0
+                            colorization: ShellLayout.barIconTint ? 1.0 : 0.0
                             colorizationColor: captureMA.containsMouse
                                 ? Theme.iconTint : Theme.iconTintMuted
                         }
@@ -469,7 +485,7 @@ Item {
                     id: recordButton
                     width: 28
                     height: 28
-                    radius: 8
+                    radius: ShellLayout.retroRadius(8)
                     color: "transparent"
 
                     IconImage {
@@ -479,7 +495,7 @@ Item {
                         scale: recordMA.containsMouse ? 1.08 : 1.0
                         layer.enabled: true
                         layer.effect: MultiEffect {
-                            colorization: 1.0
+                            colorization: ShellLayout.barIconTint ? 1.0 : 0.0
                             colorizationColor: root.recording
                                 ? Theme.m3Error
                                 : (recordMA.containsMouse
@@ -500,7 +516,7 @@ Item {
                         anchors.topMargin: 3
                         width: 7
                         height: 7
-                        radius: 3.5
+                        radius: ShellLayout.retroRadius(3.5)
                         color: Theme.m3Error
 
                         SequentialAnimation on opacity {
@@ -549,7 +565,7 @@ Item {
                     visible: root.recording
                     width: 28
                     height: 28
-                    radius: 8
+                    radius: ShellLayout.retroRadius(8)
                     color: "transparent"
 
                     IconImage {
@@ -561,7 +577,7 @@ Item {
                         scale: pauseMA.containsMouse ? 1.08 : 1.0
                         layer.enabled: true
                         layer.effect: MultiEffect {
-                            colorization: 1.0
+                            colorization: ShellLayout.barIconTint ? 1.0 : 0.0
                             colorizationColor: pauseMA.containsMouse
                                 ? Theme.iconTint : Theme.iconTintMuted
                         }
@@ -604,7 +620,7 @@ Item {
                     id: optionsButton
                     width: 28
                     height: 28
-                    radius: 8
+                    radius: ShellLayout.retroRadius(8)
                     color: "transparent"
 
                     IconImage {
@@ -616,7 +632,7 @@ Item {
                         scale: optionsMA.containsMouse ? 1.08 : 1.0
                         layer.enabled: true
                         layer.effect: MultiEffect {
-                            colorization: 1.0
+                            colorization: ShellLayout.barIconTint ? 1.0 : 0.0
                             colorizationColor: root.optionsOpen
                                 ? Theme.m3Primary
                                 : (optionsMA.containsMouse
@@ -675,6 +691,103 @@ Item {
         }
     }
 
+    // Burbuja del modo captura en la Barra dock vertical: misma gramática
+    // que la bandeja —cristal anclado al reloj, 8 px de aire contra la
+    // barra y creciendo hacia el interior— para que la cápsula no se
+    // encime sobre los elementos vecinos de la columna.
+    PopupWindow {
+        id: capturePopup
+
+        readonly property int bleed: 12
+        readonly property int barGap: 6
+        readonly property int anchorInset: Math.max(0, bleed - barGap)
+        readonly property int anchorSideOffset:
+            Math.round((Theme.barHeight - root.width) / 2) + barGap - bleed
+
+        visible: root.captureMode && root.capturePopupMode
+        color: "transparent"
+        grabFocus: false
+
+        anchor.item: root
+        anchor.edges: root.barAtLeft
+            ? (Edges.Left | Edges.Top)
+            : (Edges.Right | Edges.Top)
+        anchor.gravity: root.barAtLeft
+            ? (Edges.Right | Edges.Bottom)
+            : (Edges.Left | Edges.Bottom)
+        anchor.adjustment: PopupAdjustment.SlideY
+        anchor.rect.x: (root.barAtLeft
+            ? root.width + capturePopup.anchorSideOffset
+            : -capturePopup.anchorSideOffset)
+            - ShellLayout.popupAnchorOffsetX(capturePopup.screen)
+        anchor.rect.y: -capturePopup.anchorInset
+            - ShellLayout.popupAnchorOffsetY(capturePopup.screen)
+        anchor.rect.width: 1
+        anchor.rect.height: 1
+
+        implicitWidth: capturePopupBody.width + bleed * 2
+        implicitHeight: capturePopupBody.height + bleed * 2
+        mask: Region { item: capturePopupBody }
+
+        Shortcut {
+            sequence: "Escape"
+            enabled: root.captureMode && root.capturePopupMode
+            onActivated: root.captureMode = false
+        }
+
+        Item {
+            anchors.fill: parent
+            opacity: root.captureMode ? 1 : 0
+            Behavior on opacity {
+                NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+            }
+
+            Item {
+                id: capturePopupBody
+                x: capturePopup.bleed
+                y: capturePopup.bleed
+                width: capturePill.implicitWidth + 12
+                height: capturePill.implicitHeight + 12
+
+                MultiEffect {
+                    source: captureBubble
+                    anchors.fill: captureBubble
+                    blurMax: 24
+                    shadowEnabled: true
+                    shadowColor: Theme.shadowColor
+                    shadowOpacity: 0.20
+                    shadowBlur: 0.32
+                    shadowHorizontalOffset: root.barAtLeft ? 3 : -3
+                    shadowVerticalOffset: 0
+                }
+
+                Rectangle {
+                    id: captureBubble
+                    anchors.fill: parent
+                    color: "transparent"
+
+                    GlassCard {
+                        anchors.fill: parent
+                        radius: ShellLayout.retroRadius(16)
+                        fill: Theme.surface
+                    }
+                }
+
+                // Con el puntero dentro de la burbuja no hay cuenta atrás:
+                // dejar el ratón sobre un icono no debe cerrar el menú ni
+                // hacerlo parpadear. Al salir, vuelve la gracia de 10 s.
+                HoverHandler {
+                    onHoveredChanged: {
+                        if (hovered)
+                            autoExit.stop();
+                        else if (root.captureMode)
+                            autoExit.restart();
+                    }
+                }
+            }
+        }
+    }
+
     // ── Aviso efímero con acción ─────────────────────────────────────────
 
     Rectangle {
@@ -690,7 +803,7 @@ Item {
         implicitHeight: root.vertical ? 26 : 28
         width: implicitWidth
         height: implicitHeight
-        radius: 9
+        radius: ShellLayout.retroRadius(9)
         color: "transparent"
 
         Behavior on opacity {
@@ -728,7 +841,7 @@ Item {
                 visible: source !== ""
                 layer.enabled: true
                 layer.effect: MultiEffect {
-                    colorization: 1.0
+                    colorization: ShellLayout.barIconTint ? 1.0 : 0.0
                     colorizationColor: root.toastError
                         ? Theme.m3Error : Theme.iconTint
                 }
@@ -785,16 +898,22 @@ Item {
                 : (root.tipAbove ? Edges.Top : Edges.Bottom)
             anchor.adjustment: root.vertical
                 ? PopupAdjustment.SlideY : PopupAdjustment.SlideX
-            anchor.rect.x: root.vertical
+            anchor.rect.x: (root.capturePopupMode
                 ? (root.barAtLeft
-                    ? Math.round((Theme.barHeight + optionsButton.width) / 2 + 6)
-                    : -Math.round((Theme.barHeight - optionsButton.width) / 2 + 6))
-                : Math.round(optionsButton.width / 2)
-            anchor.rect.y: root.vertical
+                    ? optionsButton.width + 9 + 6 - optionsPopup.bleed
+                    : -(9 + 6 - optionsPopup.bleed))
+                : root.vertical
+                    ? (root.barAtLeft
+                        ? Math.round((Theme.barHeight + optionsButton.width) / 2 + 6)
+                        : -Math.round((Theme.barHeight - optionsButton.width) / 2 + 6))
+                    : Math.round(optionsButton.width / 2))
+                - ShellLayout.popupAnchorOffsetX(optionsPopup.screen)
+            anchor.rect.y: (root.vertical
                 ? Math.round(optionsButton.height / 2)
                 : (root.tipAbove
-                    ? -(Theme.barHeight - optionsButton.height) / 2 - 6
-                    : Math.round((Theme.barHeight + optionsButton.height) / 2 + 6))
+                    ? -(root.barThickness - optionsButton.height) / 2 - 6
+                    : Math.round((root.barThickness + optionsButton.height) / 2 + 6)))
+                - ShellLayout.popupAnchorOffsetY(optionsPopup.screen)
             anchor.rect.width: 1
             anchor.rect.height: 1
 
@@ -810,19 +929,28 @@ Item {
                 width: optionsPopup.bodyWidth
                 height: optionsColumn.implicitHeight + 24
 
-                MultiEffect {
-                    source: optionsBubble
+                // Sombra hacia dentro de la pantalla: en Liquid Glass no
+                // hay sombra exterior; el Loader ni instancia el efecto,
+                // como la elevación de la barra.
+                Loader {
+                    active: !Theme.liquidGlass && !Theme.comic
                     anchors.fill: optionsBubble
-                    blurMax: 24
-                    shadowEnabled: true
-                    shadowColor: Theme.shadowColor
-                    shadowOpacity: 0.20
-                    shadowBlur: 0.32
-                    shadowHorizontalOffset: root.vertical
-                        ? (root.barAtLeft ? 3 : -3)
-                        : 0
-                    shadowVerticalOffset: root.vertical
-                        ? 0 : (root.tipAbove ? -3 : 3)
+                    sourceComponent: Component {
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: optionsBubble
+                            blurMax: 24
+                            shadowEnabled: true
+                            shadowColor: Theme.shadowColor
+                            shadowOpacity: 0.20
+                            shadowBlur: 0.32
+                            shadowHorizontalOffset: root.vertical
+                                ? (root.barAtLeft ? 3 : -3)
+                                : 0
+                            shadowVerticalOffset: root.vertical
+                                ? 0 : (root.tipAbove ? -3 : 3)
+                        }
+                    }
                 }
 
                 Rectangle {
@@ -832,7 +960,7 @@ Item {
 
                     GlassCard {
                         anchors.fill: parent
-                        radius: 16
+                        radius: ShellLayout.retroRadius(16)
                         fill: Theme.surface
                     }
                 }
@@ -867,7 +995,7 @@ Item {
 
                                 width: (modeRow.width - 8) / 3
                                 height: 30
-                                radius: 10
+                                radius: ShellLayout.retroRadius(10)
                                 color: current ? Theme.m3Primary : Theme.chip
 
                                 Behavior on color {
@@ -920,7 +1048,7 @@ Item {
 
                                 width: (delayRow.width - 8) / 3
                                 height: 30
-                                radius: 10
+                                radius: ShellLayout.retroRadius(10)
                                 color: current ? Theme.m3Primary : Theme.chip
 
                                 Behavior on color {
@@ -968,6 +1096,13 @@ Item {
     function showTip(target, text) {
         root.tipTarget = target;
         root.tipText = text;
+        // Si el globo ya estaba a la vista (pasar de un icono a otro), se
+        // queda y sólo cambia el texto: apagarlo y reabrirlo tras el
+        // retardo se leía como un parpadeo.
+        if (root.tipVisible) {
+            tipDelay.stop();
+            return;
+        }
         root.tipVisible = false;
         tipDelay.restart();
     }
@@ -1001,16 +1136,22 @@ Item {
                 : (root.tipAbove ? Edges.Top : Edges.Bottom)
             anchor.adjustment: root.vertical
                 ? PopupAdjustment.SlideY : PopupAdjustment.SlideX
-            anchor.rect.x: root.vertical
+            anchor.rect.x: (root.capturePopupMode
                 ? (root.barAtLeft
-                    ? Math.round((Theme.barHeight + root.tipTarget.width) / 2 + 6)
-                    : -Math.round((Theme.barHeight - root.tipTarget.width) / 2 + 6))
-                : Math.round(root.tipTarget.width / 2)
-            anchor.rect.y: root.vertical
+                    ? root.tipTarget.width + 9 + 6 - tip.bleed
+                    : -(9 + 6 - tip.bleed))
+                : root.vertical
+                    ? (root.barAtLeft
+                        ? Math.round((Theme.barHeight + root.tipTarget.width) / 2 + 6)
+                        : -Math.round((Theme.barHeight - root.tipTarget.width) / 2 + 6))
+                    : Math.round(root.tipTarget.width / 2))
+                - ShellLayout.popupAnchorOffsetX(tip.screen)
+            anchor.rect.y: (root.vertical
                 ? Math.round(root.tipTarget.height / 2)
                 : (root.tipAbove
-                    ? -(Theme.barHeight - root.tipTarget.height) / 2 - 6
-                    : Math.round((Theme.barHeight + root.tipTarget.height) / 2 + 6))
+                    ? -(root.barThickness - root.tipTarget.height) / 2 - 6
+                    : Math.round((root.barThickness + root.tipTarget.height) / 2 + 6)))
+                - ShellLayout.popupAnchorOffsetY(tip.screen)
             anchor.rect.width: 1
             anchor.rect.height: 1
 
@@ -1026,26 +1167,43 @@ Item {
                 width: tip.bodyWidth
                 height: tip.bodyHeight
 
-                MultiEffect {
-                    source: bubble
+                // Sombra hacia dentro de la pantalla: en Liquid Glass no
+                // hay sombra exterior; el Loader ni instancia el efecto,
+                // como la elevación de la barra.
+                Loader {
+                    active: !Theme.liquidGlass && !Theme.comic
                     anchors.fill: bubble
-                    blurMax: 24
-                    shadowEnabled: true
-                    shadowColor: Theme.shadowColor
-                    shadowOpacity: 0.20
-                    shadowBlur: 0.32
-                    shadowHorizontalOffset: root.vertical
-                        ? (root.barAtLeft ? 3 : -3)
-                        : 0
-                    shadowVerticalOffset: root.vertical
-                        ? 0 : (root.tipAbove ? -3 : 3)
+                    sourceComponent: Component {
+                        MultiEffect {
+                            anchors.fill: parent
+                            source: bubble
+                            blurMax: 24
+                            shadowEnabled: true
+                            shadowColor: Theme.shadowColor
+                            shadowOpacity: 0.20
+                            shadowBlur: 0.32
+                            shadowHorizontalOffset: root.vertical
+                                ? (root.barAtLeft ? 3 : -3)
+                                : 0
+                            shadowVerticalOffset: root.vertical
+                                ? 0 : (root.tipAbove ? -3 : 3)
+                        }
+                    }
                 }
 
-                Rectangle {
+                // Globo: el cristal va de fondo (GlassCard — en Liquid
+                // Glass pinta el efecto igual que el resto de la shell; en
+                // las demás paletas, el relleno plano de siempre) y el
+                // texto va como hermano encima: dentro de la tarjeta el
+                // shader del cristal sustituiría su capa completa.
+                GlassCard {
                     id: bubble
                     anchors.fill: parent
-                    radius: 16
-                    color: Theme.surface
+                    radius: ShellLayout.retroRadius(16)
+                    fill: Theme.surface
+                    bevel: 5
+                    comicOutline: 3
+                    comicStrong: true
                 }
 
                 Text {

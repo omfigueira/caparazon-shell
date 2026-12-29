@@ -30,6 +30,10 @@ ShellRoot {
         id: musicSettingsStore
     }
 
+    // Eventos locales: tocar el singleton lo mantiene vivo para que los
+    // recordatorios avisen aunque el calendario esté cerrado.
+    readonly property var localEvents: LocalEvents
+
     // Visualizador de audio de fondo: una ventana por monitor mientras está
     // activado en Configs > Diseño. Por defecto se crea en todos los monitores
     // (principal y secundarios); si el usuario apaga la opción de monitores
@@ -60,7 +64,7 @@ ShellRoot {
     Variants {
         model: shellRoot.desktopVisualizer2Screens
         delegate: DesktopVisualizer {
-            enabled: musicSettingsStore.desktopVisualizer2
+            enabled: musicSettingsStore.desktopVisualizer2 && !GameMode.active
             visualizerStyle: musicSettingsStore.desktopVisualizer2Style
             visualizerPosition: musicSettingsStore.desktopVisualizer2Position
             visualizerHeight: musicSettingsStore.desktopVisualizer2Height
@@ -130,7 +134,7 @@ ShellRoot {
     Variants {
         model: shellRoot.desktopVisualizerScreens
         delegate: DesktopVisualizer {
-            enabled: musicSettingsStore.desktopVisualizer
+            enabled: musicSettingsStore.desktopVisualizer && !GameMode.active
             visualizerStyle: musicSettingsStore.desktopVisualizerStyle
             visualizerPosition: musicSettingsStore.desktopVisualizerPosition
             visualizerHeight: musicSettingsStore.desktopVisualizerHeight
@@ -481,6 +485,57 @@ ShellRoot {
         property bool keepAwake: false
     }
 
+    // Modo Gaming: no molestar y perfil de energía en rendimiento
+    // mientras dura, restaurando lo que hubiera al salir. El fondo
+    // animado no se toca: es de cada quien (Waywallen, plugins de KDE).
+    property bool gameSavedDnd: false
+    property string gameSavedProfile: ""
+
+    Connections {
+        target: GameMode
+        function onActiveChanged() {
+            if (GameMode.active) {
+                shellRoot.gameSavedDnd = shellRoot.quickState.doNotDisturb;
+                shellRoot.quickState.doNotDisturb = true;
+                shellRoot.gameSavedProfile = "";
+                if (!gamePowerQuery.running)
+                    gamePowerQuery.running = true;
+            } else {
+                shellRoot.quickState.doNotDisturb = shellRoot.gameSavedDnd;
+                if (shellRoot.gameSavedProfile.length > 0) {
+                    Quickshell.execDetached(["caparazon-wm", "power-profile",
+                        "--set", shellRoot.gameSavedProfile]);
+                    shellRoot.gameSavedProfile = "";
+                }
+            }
+        }
+    }
+
+    Process {
+        id: gamePowerQuery
+        command: ["caparazon-wm", "power-profile"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!GameMode.active)
+                    return;
+                try {
+                    const doc = JSON.parse(text);
+                    const choices = Array.isArray(doc.choices)
+                        ? doc.choices : [];
+                    if (choices.indexOf("performance") === -1)
+                        return;
+                    if (typeof doc.profile === "string"
+                            && doc.profile.length > 0
+                            && doc.profile !== "performance") {
+                        shellRoot.gameSavedProfile = doc.profile;
+                        Quickshell.execDetached(["caparazon-wm",
+                            "power-profile", "--set", "performance"]);
+                    }
+                } catch (e) { }
+            }
+        }
+    }
+
     // Ventana auxiliar de 1×1 px para el inhibidor de inactividad. El
     // protocolo de Wayland exige una ventana mapeada asociada al inhibidor,
     // pero una ventana visible cuesta su propio contexto GL y su hilo de
@@ -681,6 +736,7 @@ ShellRoot {
             trayMenuState: shellRoot.trayMenuState
             notificationServer: notifServer
             activeWindowAppId: activeWindowService.appId
+            windowAppIds: activeWindowService.windowAppIds
             musicSettings: musicSettingsStore
             cpuUsage: resourceService.cpu
             ramUsage: resourceService.ram

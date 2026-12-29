@@ -1048,6 +1048,13 @@ PanelWindow {
     // cuál de los dos lo manda, así que el último dispositivo usado toma el
     // control y el otro deja de robar la selección.
     property var selector: InputMode.initial()
+    // El puntero está sobre una tarjeta de Recientes: ella lleva la
+    // tarjetita de hover y la cuadrícula apaga la suya, para que nunca
+    // haya dos iluminadas a la vez.
+    property bool recentHovered: false
+    // Fila de resultados bajo el puntero, aunque el teclado mande: al
+    // volver el ratón a mandar, la selección pasa a ella.
+    property int hoveredSpotlightIndex: -1
     readonly property int selectedIndex: root.selector.cursor
     readonly property int appCount: root.filteredApps.length
     readonly property int safeIndex: Math.max(0,
@@ -1075,6 +1082,11 @@ PanelWindow {
         root.selector = InputMode.transition(root.selector,
             { type: "pointer", x: x, y: y });
         root.syncGridCursor();
+        // Si el ratón volvió a mandar sobre los resultados de búsqueda,
+        // la selección pasa a la fila que el puntero señala.
+        if (root.selector.mode === "mouse" && root.spotlightActive
+                && root.hoveredSpotlightIndex >= 0)
+            root.spotlightIndex = root.hoveredSpotlightIndex;
     }
 
     // El puntero ha entrado en una tarjeta: con el ratón mandando el cursor
@@ -1131,6 +1143,7 @@ PanelWindow {
     function moveSpotlight(direction) {
         if (root.spotlightCount === 0)
             return;
+        root.selector = InputMode.transition(root.selector, { type: "key" });
         const step = direction === "up" ? -1 : 1;
         root.spotlightIndex = Math.max(0,
             Math.min(root.spotlightIndex + step, root.spotlightCount - 1));
@@ -1603,9 +1616,21 @@ PanelWindow {
 
     Item {
         id: card
-        anchors.centerIn: parent
-        width: root.cardWidth
-        height: root.cardHeight
+        // Posición entera: centrar a medio píxel hacía que la textura de
+        // la capa Liquid Glass se remuestreara torcida y las esquinas
+        // redondeadas salieran a veces como mordidas.
+        x: Math.round((parent.width - width) / 2 * ShellLayout.uiScale)
+            / ShellLayout.uiScale
+        y: Math.round((parent.height - height) / 2 * ShellLayout.uiScale)
+            / ShellLayout.uiScale
+        // Tamaño ajustado a la rejilla de píxeles físicos: a escala
+        // fraccionaria un ancho que no cae en píxel entero hacía que la
+        // textura de la capa del shader pintara una línea recta en un
+        // borde de la tarjeta.
+        width: Math.round(root.cardWidth * ShellLayout.uiScale)
+            / ShellLayout.uiScale
+        height: Math.round(root.cardHeight * ShellLayout.uiScale)
+            / ShellLayout.uiScale
         opacity: root.active ? 1 : 0
         scale: root.active ? 1 : 0.92
         transformOrigin: Item.Center
@@ -1644,18 +1669,19 @@ PanelWindow {
 
         RectangularShadow {
             anchors.fill: parent
-            visible: Theme.liquidGlass
-            radius: 24
+            visible: false && Theme.liquidGlass
+                && !GameMode.active
+            radius: ShellLayout.retroRadius(24)
             blur: 32
-            offset: Qt.vector2d(0, 16)
-            color: Qt.rgba(0, 0, 0, 0.38)
+            offset: Qt.vector2d(0, 10)
+            color: Qt.rgba(0, 0, 0, 0.35)
         }
 
         // En Liquid Glass el MultiEffect se destruye: si apunta a la misma
         // tarjeta que lleva el shader, comparte su textura y la encoge con
         // shadowScale (la tarjeta dejaría de cubrir su tamaño real).
         Loader {
-            active: !Theme.liquidGlass
+            active: !Theme.liquidGlass && !Theme.comic && !GameMode.active
             anchors.fill: parent
 
             sourceComponent: Component {
@@ -1682,22 +1708,114 @@ PanelWindow {
         Rectangle {
             id: cardSurface
             anchors.fill: parent
-            radius: 24
+            radius: ShellLayout.retroRadius(24)
             color: Theme.surface
-            border.width: ShellLayout.shellAccentBorder
-                ? Theme.shellOutlineWidth : 1
-            border.color: ShellLayout.shellAccentBorder
-                ? Theme.m3Primary : Theme.m3OutlineVariant
+            // El filo de énfasis lo pinta ShellOutline (trazo antialiased)
+            // en modo normal; aquí queda sólo el contorno estructural fino.
+            border.width: (ShellLayout.shellAccentBorder
+                && !Theme.liquidGlass) || Theme.liquidGlass || Theme.comic
+                ? 0 : 1
+            border.color: Theme.m3OutlineVariant
             // Normal: la dibuja el MultiEffect con su sombra. Liquid Glass:
             // esta capa hace de máscara del shader y la sombra la pone
             // RectangularShadow.
-            visible: Theme.liquidGlass
-            layer.enabled: Theme.liquidGlass
-            layer.effect: LiquidGlass {
-                uW: cardSurface.width
-                uH: cardSurface.height
-                glassAlpha: 0.68
+            visible: Theme.liquidGlass || Theme.comic || GameMode.active
+            layer.enabled: (Theme.liquidGlass || Theme.comic)
+                && !GameMode.active
+            layer.effect: Theme.pixel ? pixelEffect
+                : (Theme.acuarela ? acuarelaEffect
+                    : (Theme.crt ? crtEffect
+                        : (Theme.nevada ? nevadaEffect
+                    : (Theme.nebula ? nebulaEffect
+                    : (Theme.tela ? telaEffect
+                        : (Theme.comic ? comicEffect : liquidEffect))))))
+
+            property Component comicEffect: Component {
+                ComicSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 3.5
+                    dotAmount: 0.4
+                }
             }
+
+            property Component pixelEffect: Component {
+                PixelSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 3.5
+                    dither: 0.55
+                }
+            }
+
+            property Component acuarelaEffect: Component {
+                AcuarelaSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 3.5
+                    wash: 0.65
+                }
+            }
+
+            property Component crtEffect: Component {
+                CrtSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: "#000000"
+                    outline: 2.5
+                    scan: 0.7
+                    grille: 0.55
+                }
+            }
+
+            property Component telaEffect: Component {
+                TelaSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 3.5
+                }
+            }
+
+            property Component nebulaEffect: Component {
+                NebulaSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 1.8
+                }
+            }
+
+            property Component nevadaEffect: Component {
+                NevadaSurface {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    fill: Qt.darker(Theme.m3Primary, 2.3)
+                    outline: 2
+                }
+            }
+
+            property Component liquidEffect: Component {
+                LiquidGlass {
+                    uW: cardSurface.width
+                    uH: cardSurface.height
+                    glassAlpha: 0.68
+                }
+            }
+        }
+
+        // Filo de énfasis con las esquinas lisas: el border del Rectangle se
+        // pixela en las curvas. En Liquid Glass lo pinta el shader de la
+        // superficie (borderStrength), así que aquí sólo fuera de él.
+        ShellOutline {
+            anchors.fill: parent
+            radius: cardSurface.radius
+            outlineColor: Theme.shellOutlineColor
+            outlineWidth: Theme.shellOutlineWidth
+            visible: ShellLayout.shellAccentBorder && !Theme.liquidGlass
         }
 
         // Evita que un clic en el fondo de la tarjeta cierre el menú.
@@ -1713,7 +1831,7 @@ PanelWindow {
             y: root.railInset
             width: root.railWidth - 2 * root.railInset
             height: parent.height - 2 * root.railInset
-            radius: 18
+            radius: ShellLayout.retroRadius(18)
             color: "transparent"
 
             GlassCard {
@@ -1767,7 +1885,7 @@ PanelWindow {
                     top: parent.top
                 }
                 height: 46
-                radius: height / 2
+                radius: ShellLayout.retroRadius(height / 2)
                 color: "transparent"
 
                 GlassCard {
@@ -1906,7 +2024,7 @@ PanelWindow {
 
                     GlassCard {
                         anchors.fill: parent
-                        radius: 13
+                        radius: ShellLayout.retroRadius(13)
                         fill: Theme.chipHover
                         hovered: true
                         opacity: clearHover.hovered ? 1 : 0
@@ -1949,7 +2067,7 @@ PanelWindow {
                     }
                     width: 30
                     height: 22
-                    radius: 6
+                    radius: ShellLayout.retroRadius(6)
                     color: Theme.surface
 
                     Text {
@@ -1979,7 +2097,7 @@ PanelWindow {
                     width: 38
                     height: 38
                     y: (topControls.height - height) / 2
-                    radius: 19
+                    radius: ShellLayout.retroRadius(19)
                     color: "transparent"
 
                     GlassCard {
@@ -2027,7 +2145,7 @@ PanelWindow {
                     width: modeTabsRow.implicitWidth + 8
                     height: 46
                     y: (topControls.height - height) / 2
-                    radius: 23
+                    radius: ShellLayout.retroRadius(23)
                     color: "transparent"
 
                     GlassCard {
@@ -2048,12 +2166,12 @@ PanelWindow {
                                 id: modeTab
                                 width: modeTabRow.implicitWidth + 26
                                 height: 38
-                                radius: 19
+                                radius: ShellLayout.retroRadius(19)
                                 color: "transparent"
 
                                 GlassCard {
                                     anchors.fill: parent
-                                    radius: 19
+                                    radius: ShellLayout.retroRadius(19)
                                     // Sin cristal, en reposo no lleva fondo.
                                     fill: Qt.alpha(Theme.chipHover, 0)
                                     active: root.mode === modelData.key
@@ -2132,12 +2250,12 @@ PanelWindow {
                             readonly property bool active: root.effectiveScope === modelData.key
                             width: scopeLabel.implicitWidth + 22
                             height: 26
-                            radius: 13
+                            radius: ShellLayout.retroRadius(13)
                             color: "transparent"
 
                             GlassCard {
                                 anchors.fill: parent
-                                radius: 13
+                                radius: ShellLayout.retroRadius(13)
                                 // Sin cristal, en reposo no lleva fondo.
                                 fill: Qt.alpha(Theme.chipHover, 0)
                                 active: scopeChip.active
@@ -2246,11 +2364,14 @@ PanelWindow {
                                         height: 100
 
                                         AppTile {
+                                            id: recentTile
                                             anchors.fill: parent
                                             entry: modelData
-                                            selected: false
+                                            selected: recentTile.hovered
                                             dimmed: root.isHidden(modelData)
                                             onActivated: root.launchEntry(modelData)
+                                            onHoverEntered: root.recentHovered = true
+                                            onHoverExited: root.recentHovered = false
                                             onContextRequested: root.openTileMenu(modelData, recentCell)
                                         }
                                     }
@@ -2360,6 +2481,7 @@ PanelWindow {
                                 width: Math.min(146, parent.width - 8)
                                 entry: modelData
                                 selected: root.safeIndex === index
+                                    && !root.recentHovered
                                 dimmed: root.isHidden(modelData)
                                 onActivated: root.launchEntry(modelData)
                                 onHoverEntered: root.noteHover(index)
@@ -2401,12 +2523,12 @@ PanelWindow {
                                         root.currentLetter === modelData.letter
                                     width: 18
                                     height: 16
-                                    radius: 8
+                                    radius: ShellLayout.retroRadius(8)
                                     color: "transparent"
 
                                     GlassCard {
                                         anchors.fill: parent
-                                        radius: 8
+                                        radius: ShellLayout.retroRadius(8)
                                         fill: Theme.chipHover
                                         active: letterButton.activeLetter
                                         hovered: letterHover.hovered
@@ -2471,12 +2593,12 @@ PanelWindow {
                             readonly property bool selectedRow: root.safeIndex === index
                             width: appList.width
                             height: 52
-                            radius: 12
+                            radius: ShellLayout.retroRadius(12)
                             color: "transparent"
 
                             GlassCard {
                                 anchors.fill: parent
-                                radius: 12
+                                radius: ShellLayout.retroRadius(12)
                                 fill: Theme.chipHover
                                 hovered: true
                                 opacity: appListRow.selectedRow || listRowHover.hovered
@@ -2580,7 +2702,7 @@ PanelWindow {
 
                         GlassCard {
                             anchors.fill: parent
-                            radius: 18
+                            radius: ShellLayout.retroRadius(18)
                             fill: Theme.chip
                         }
 
@@ -2605,7 +2727,7 @@ PanelWindow {
                                     Rectangle {
                                         width: 68
                                         height: 68
-                                        radius: 18
+                                        radius: ShellLayout.retroRadius(18)
                                         color: Theme.surface
 
                                         IconImage {
@@ -2697,12 +2819,12 @@ PanelWindow {
                                             id: quickActionRow
                                             width: quickActionsColumn.width
                                             height: 42
-                                            radius: 12
+                                            radius: ShellLayout.retroRadius(12)
                                             color: "transparent"
 
                                             GlassCard {
                                                 anchors.fill: parent
-                                                radius: 12
+                                                radius: ShellLayout.retroRadius(12)
                                                 fill: Theme.chipHover
                                                 hovered: true
                                                 opacity: quickActionHover.hovered ? 1 : 0
@@ -2797,7 +2919,7 @@ PanelWindow {
                         GlassCard {
                             anchors.fill: parent
                             anchors.margins: 3
-                            radius: 12
+                            radius: ShellLayout.retroRadius(12)
                             fill: Theme.chipHover
                             hovered: true
                             opacity: emojiHover.hovered ? 1 : 0
@@ -2870,7 +2992,7 @@ PanelWindow {
 
                             GlassCard {
                                 anchors.fill: parent
-                                radius: 13
+                                radius: ShellLayout.retroRadius(13)
                                 fill: Theme.chipHover
                                 hovered: true
                                 opacity: clearHistoryHover.hovered ? 1 : 0
@@ -2934,7 +3056,7 @@ PanelWindow {
                             // opacidad (igual que los emojis y el raíl).
                             GlassCard {
                                 anchors.fill: parent
-                                radius: 12
+                                radius: ShellLayout.retroRadius(12)
                                 fill: Theme.chipHover
                                 hovered: true
                                 opacity: clipHover.hovered ? 1 : 0
@@ -3082,12 +3204,12 @@ PanelWindow {
                             readonly property bool isBest: modelData.best === true
                             width: spotlightList.width
                             height: spotlightRow.isBest ? 64 : 48
-                            radius: 14
+                            radius: ShellLayout.retroRadius(14)
                             color: "transparent"
 
                             GlassCard {
                                 anchors.fill: parent
-                                radius: 14
+                                radius: ShellLayout.retroRadius(14)
                                 fill: Theme.chipHover
                                 hovered: true
                                 opacity: !spotlightRow.isBest
@@ -3097,7 +3219,7 @@ PanelWindow {
 
                             GlassCard {
                                 anchors.fill: parent
-                                radius: 14
+                                radius: ShellLayout.retroRadius(14)
                                 fill: Theme.m3Primary
                                 active: true
                                 opacity: spotlightRow.isBest ? 1 : 0
@@ -3183,7 +3305,7 @@ PanelWindow {
                                     Rectangle {
                                         width: 24
                                         height: 22
-                                        radius: 6
+                                        radius: ShellLayout.retroRadius(6)
                                         color: Theme.m3OnPrimary
                                         opacity: 0.22
 
@@ -3210,8 +3332,18 @@ PanelWindow {
                                 id: spotHover
                                 cursorShape: Qt.PointingHandCursor
                                 onHoveredChanged: {
-                                    if (hovered)
-                                        root.spotlightIndex = index;
+                                    // Al escribir, la lista se reconstruye y
+                                    // la fila que queda bajo el puntero quieto
+                                    // recibe hover sin que el ratón se mueva:
+                                    // sólo selecciona si el ratón manda, si
+                                    // no Enter abriría esa y no lo buscado.
+                                    if (hovered) {
+                                        root.hoveredSpotlightIndex = index;
+                                        if (root.selector.mode === "mouse")
+                                            root.spotlightIndex = index;
+                                    } else if (root.hoveredSpotlightIndex === index) {
+                                        root.hoveredSpotlightIndex = -1;
+                                    }
                                 }
                             }
 
@@ -3251,7 +3383,7 @@ PanelWindow {
                                     // padre: el shader la taparía.
                                     GlassCard {
                                         anchors.fill: parent
-                                        radius: 5
+                                        radius: ShellLayout.retroRadius(5)
                                         fill: Theme.chip
                                         bevel: 3
                                     }
@@ -3407,7 +3539,7 @@ PanelWindow {
                             Rectangle {
                                 width: 44
                                 height: 44
-                                radius: 12
+                                radius: ShellLayout.retroRadius(12)
                                 color: Theme.surface
 
                                 IconImage {

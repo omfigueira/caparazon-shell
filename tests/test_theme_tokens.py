@@ -37,7 +37,7 @@ DOCK_TINT = re.compile(
 
 # El menú de sesión usa el color de enfasis (acento) en hover y el tinte apagado en reposo.
 SESSION_MENU_TINT = re.compile(
-    r"[Hh]over\.hovered\s*\?\s*Theme\.m3Primary\b\s*:\s*Theme\.iconTintMuted\b"
+    r"action\.selected\s*\?\s*Theme\.m3Primary\b\s*:\s*Theme\.iconTintMuted\b"
 )
 
 
@@ -80,10 +80,10 @@ def test_the_session_menu_icons_share_the_dock_tint() -> None:
 
 
 def test_the_session_menu_icons_stay_big() -> None:
-    """Los iconos del menu de sesion son protagonistas: no vuelven a 52 px."""
+    """Los iconos del menu de sesion son protagonistas: miden 54 px en sus tiles."""
     contents = POWER_MENU.read_text(encoding="utf-8")
 
     match = re.search(r"implicitSize:\s*(\d+)", contents)
 
     assert match is not None
-    assert int(match.group(1)) >= 64
+    assert int(match.group(1)) >= 54

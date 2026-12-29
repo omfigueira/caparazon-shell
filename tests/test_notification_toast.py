@@ -52,12 +52,12 @@ def test_every_notification_view_uses_the_installed_app_icon() -> None:
         assert "IconResolver.notificationIcon(" in view.read_text(encoding="utf-8")
 
 
-def test_bar_app_icons_follow_the_dock_tint_setting() -> None:
-    for name in ("ActiveWindow.qml", "Tray.qml"):
+def test_bar_app_icons_follow_the_bar_tint_setting() -> None:
+    for name in ("ActiveWindow.qml", "TrayItem.qml"):
         contents = (REPOSITORY_ROOT / "modules" / "bar" / name).read_text(
             encoding="utf-8"
         )
-        assert "colorization: ShellLayout.dockIconTint ? 1.0 : 0.0" in contents
+        assert "colorization: ShellLayout.barIconTint ? 1.0 : 0.0" in contents
 
 
 def test_the_bar_reserves_nothing_until_its_settings_are_loaded() -> None:

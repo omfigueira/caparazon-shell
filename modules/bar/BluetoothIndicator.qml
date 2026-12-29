@@ -32,7 +32,7 @@ Item {
         anchors.centerIn: parent
         width: 26
         height: 26
-        radius: width / 2
+        radius: ShellLayout.retroRadius(width / 2)
         fill: Qt.lighter(Theme.chipHover, 1.3)
         hoverFill: Qt.lighter(Theme.chipHover, 1.45)
         activeHoverFill: Qt.lighter(Theme.m3Primary, 1.08)
@@ -52,7 +52,7 @@ Item {
         source: root.iconSource
         layer.enabled: true
         layer.effect: MultiEffect {
-            colorization: 1.0
+            colorization: ShellLayout.barIconTint ? 1.0 : 0.0
             colorizationColor: root.active ? Theme.m3OnPrimary : Theme.iconTintMuted
         }
     }

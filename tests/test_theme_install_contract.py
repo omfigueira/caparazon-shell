@@ -675,7 +675,7 @@ def test_installer_validates_the_generated_palette() -> None:
     assert "caparazon/colors.json" in contents
 
 
-def test_installer_registers_and_validates_the_six_palettes() -> None:
+def test_installer_registers_and_validates_every_palette() -> None:
     contents = INSTALLER.read_text(encoding="utf-8")
 
     for descriptor in (
@@ -694,7 +694,24 @@ def test_installer_registers_and_validates_the_six_palettes() -> None:
         "colors-liquid-glass.json",
     ):
         assert palette in contents
-    assert contents.count("register --app caparazon-shell") == 6
+    # Cada descriptor del repo se registra, se valida y se apunta para quitarlo.
+    styles = sorted(
+        path.stem.removeprefix("accent-theme-")
+        for path in (REPOSITORY_ROOT / "integration" / "theme").glob(
+            "accent-theme-*.toml"
+        )
+    )
+    assert len(styles) == 22
+    for style in styles:
+        name = style.upper().replace("-", "_")
+        assert (
+            f"register --app caparazon-shell-{style} \\\n"
+            f'        --descriptor "$ACCENT_THEME_DESCRIPTOR_{name}"\n'
+        ) in contents, style
+        assert f"caparazon/colors-{style}.json" in contents, style
+        for kind in ("INSTALLED_DESCRIPTOR", "TEMPLATE_DIR"):
+            assert f'        "$ACCENT_THEME_{kind}_{name}"' in contents, style
+    assert contents.count("register --app caparazon-shell") == 23
 
 
 def test_palette_read_errors_are_visible() -> None:

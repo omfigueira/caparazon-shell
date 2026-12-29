@@ -78,7 +78,7 @@ def test_the_second_menu_loads_the_quick_settings_panel() -> None:
     """El raíl tiene que saber qué panel pintar para esa categoría."""
     contents = SECOND_MENU.read_text(encoding="utf-8")
 
-    assert 'root.category === "rapidas"' in contents
+    assert 'root.displayedCategory === "rapidas"' in contents
     assert "quickComponent" in contents
     assert "QuickSettingsPanel" in contents
 
@@ -228,7 +228,7 @@ def test_the_tile_paints_its_active_state() -> None:
     # activa, el relleno si no. Con cristal el acento lo pone el shader.
     card = GLASS_CARD.read_text(encoding="utf-8")
     flat = re.search(
-        r"color: root\.glass\s*\? Theme\.\w+\s*:(.*?)\n\s*\n", card, re.DOTALL
+        r"color: root\.glass && !GameMode\.active\s*\? Theme\.\w+\s*:(.*?)\n\s*\n", card, re.DOTALL
     )
     assert flat is not None
     assert re.search(r"root\.active\s*\?[^:]*Theme\.m3Primary", flat.group(1))
@@ -258,7 +258,9 @@ def test_every_dropdown_of_the_panel_uses_a_floating_menu() -> None:
     flotan sobre el contenido en vez de empujar las tiles."""
     contents = PANEL.read_text(encoding="utf-8")
 
-    assert "component FloatingMenu: Rectangle" in contents
+    floating = (REPOSITORY_ROOT / "modules" / "secondmenu"
+                / "FloatingMenu.qml").read_text(encoding="utf-8")
+    assert "default property alias content: holder.data" in floating
     assert contents.count("FloatingMenu {") == 5
     assert "open: root.showSinks" in contents
     assert "open: root.showSources" in contents
@@ -270,8 +272,8 @@ def test_every_dropdown_of_the_panel_uses_a_floating_menu() -> None:
 def test_the_floating_menu_overlays_without_pushing_the_layout() -> None:
     """El menú se pinta encima (z 30) pegado a su disparador, con borde y
     un MouseArea que se traga los clics para que no crucen a las tiles."""
-    contents = PANEL.read_text(encoding="utf-8")
-    menu = contents[contents.index("component FloatingMenu"):contents.index("Flickable {")]
+    menu = (REPOSITORY_ROOT / "modules" / "secondmenu"
+            / "FloatingMenu.qml").read_text(encoding="utf-8")
 
     assert "default property alias content: holder.data" in menu
     assert "z: 30" in menu
@@ -315,7 +317,7 @@ def test_only_one_floating_menu_opens_at_a_time() -> None:
 
     toggle = contents[
         contents.index("function toggleMenu"):
-        contents.index("component FloatingMenu")
+        contents.index("Flickable {")
     ]
     assert toggle.index("root.closeMenus();") < toggle.index("root.showSinks = true")
     assert "root.scanBluetooth();" in toggle
@@ -421,7 +423,7 @@ def test_the_user_card_carries_the_hour_the_date_and_the_greeting() -> None:
     assert "id: userCard" in contents
     assert "Theme.chip" in contents
     # Bordes redondos: la tarjeta ya no usa el radio del tema.
-    assert "radius: 28" in contents
+    assert "retroRadius(28)" in contents
     assert "Greeting.greeting(clock.date.getHours())" in contents
     assert "Theme.fontJP" in contents
     assert "text: root.clockHourText" in contents
@@ -793,7 +795,7 @@ def test_the_avatar_sits_above_the_clock() -> None:
     # Anillo circular concéntrico con el recorte del avatar.
     avatar = profile[profile.index("id: avatarBox"):profile.index("id: userName")]
     assert "id: avatarClip" in avatar
-    assert "radius: width / 2" in avatar
+    assert "radius: ShellLayout.retroRadius(width / 2)" in avatar
     assert "width: parent.width - 4" in avatar
     assert "border.width" not in avatar
     assert "font.pixelSize: 19" in profile
@@ -827,13 +829,13 @@ def test_the_avatar_sits_above_the_clock() -> None:
     assert "color: Theme.m3Primary" in meta
     # Avatar en el perfil compacto.
     assert "width: 64" in contents
-    assert "radius: width / 2" in contents
+    assert "radius: ShellLayout.retroRadius(width / 2)" in contents
     assert "width: 52" in contents
     assert "height: 30" in contents
     # Bordes bien redondos: ClippingRectangle recorta con el radio (un
     # Rectangle normal sólo recortaría al rectángulo y la carátula del
     # fondo se saldría por las esquinas).
-    assert "radius: 28" in contents
+    assert "retroRadius(28)" in contents
     # El recorte va en la tarjeta y en su fondo.
     assert contents.count("ClippingRectangle {") >= 2
 
@@ -1062,7 +1064,7 @@ def test_the_profile_card_has_the_audio_wave_behind() -> None:
     assert contents.index("id: cardWaves") < contents.index("id: userContent")
     # Y dentro del recorte con radio, para no salirse por las esquinas.
     assert contents.index("id: cardWaves") < contents.index("id: userContent")
-    assert "radius: 28" in contents
+    assert "retroRadius(28)" in contents
 
 
 def test_the_quick_settings_button_resolves_its_icon_by_theme_name() -> None:
@@ -1348,7 +1350,7 @@ def test_the_recording_control_is_a_discreet_corner_pill() -> None:
     assert "anchors.bottom: parent.bottom" in record
     assert "width: 52" in record
     assert "height: 30" in record
-    assert "radius: 15" in record
+    assert "retroRadius(15)" in record
     assert "anchors.leftMargin: 9" in record
     assert "implicitSize: 14" in record
     assert "anchors.rightMargin: 8" in record

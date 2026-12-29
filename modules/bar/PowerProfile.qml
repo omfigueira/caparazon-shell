@@ -100,7 +100,7 @@ Item {
 
     Timer {
         id: refresh
-        interval: 250
+        interval: 1000
         onTriggered: {
             query.running = false;
             query.running = true;
@@ -117,14 +117,14 @@ Item {
         anchors.centerIn: parent
         width: 26
         height: 26
-        radius: width / 2
+        radius: ShellLayout.retroRadius(width / 2)
         // Sin cristal el color es graduado (equilibrado queda a medio camino
-        // del acento), así que `active` se reserva para el shader.
+        // del acento), así que `active` se reserva para los shaders.
         fill: root.fillColor
         hoverFill: root.tone > 0
             ? Qt.lighter(root.fillColor, 1.08)
             : Qt.lighter(Theme.chipHover, 1.45)
-        active: Theme.liquidGlass && root.tone >= 0.5
+        active: (Theme.liquidGlass || Theme.comic) && root.tone >= 0.5
         hovered: hover.hovered
         bevel: 5
     }
@@ -140,7 +140,7 @@ Item {
         source: IconResolver.firstOf(BarIcons.powerProfileNames(root.displayProfile))
         layer.enabled: true
         layer.effect: MultiEffect {
-            colorization: 1.0
+            colorization: ShellLayout.barIconTint ? 1.0 : 0.0
             colorizationColor: root.iconColor
         }
     }

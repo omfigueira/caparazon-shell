@@ -60,7 +60,7 @@ def test_the_niri_configs_category_mounts_the_tabs_panel() -> None:
     contents = SECOND_MENU.read_text(encoding="utf-8")
 
     assert "NiriConfigsPanel" in contents
-    assert 'root.category === "niri-configs"' in contents
+    assert 'root.displayedCategory === "niri-configs"' in contents
 
 
 def test_the_watcher_no_longer_watches_the_default_icon_theme_file() -> None:

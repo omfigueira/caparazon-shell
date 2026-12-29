@@ -5,7 +5,7 @@ import QtQuick
 
 /*
   Estilo de color activo de la shell: material, oled, perla, ghost,
-  mamba negra o liquid glass.
+  mamba negra, liquid glass o cómic.
 
   Se guarda en ~/.config/caparazon/style.json como
   {"style":"oled","auto":false} y se escribe de forma atómica (a un .tmp y
@@ -21,7 +21,10 @@ Item {
 
     readonly property var styles: [
         "material", "oled", "perla", "ghost", "mamba-negra",
-        "liquid-glass"
+        "liquid-glass", "comic", "vidrio-mamba", "tinta-mamba",
+        "cristal-anime", "mamba-anime", "neon", "pixel", "pixel-mamba",
+        "acuarela", "acuarela-mamba", "crt", "tela", "tela-mamba",
+        "nebula", "nebula-mamba", "nevada", "nevada-mamba"
     ]
     readonly property string configDir: Quickshell.env("HOME") + "/.config/caparazon"
     readonly property string configPath: configDir + "/style.json"
@@ -47,6 +50,40 @@ Item {
             return "colors-mamba-negra.json";
         if (root.style === "liquid-glass")
             return "colors-liquid-glass.json";
+        if (root.style === "comic")
+            return "colors-comic.json";
+        if (root.style === "vidrio-mamba")
+            return "colors-vidrio-mamba.json";
+        if (root.style === "tinta-mamba")
+            return "colors-tinta-mamba.json";
+        if (root.style === "cristal-anime")
+            return "colors-cristal-anime.json";
+        if (root.style === "mamba-anime")
+            return "colors-mamba-anime.json";
+        if (root.style === "neon")
+            return "colors-neon.json";
+        if (root.style === "pixel")
+            return "colors-pixel.json";
+        if (root.style === "pixel-mamba")
+            return "colors-pixel-mamba.json";
+        if (root.style === "acuarela")
+            return "colors-acuarela.json";
+        if (root.style === "acuarela-mamba")
+            return "colors-acuarela-mamba.json";
+        if (root.style === "crt")
+            return "colors-crt.json";
+        if (root.style === "tela")
+            return "colors-tela.json";
+        if (root.style === "tela-mamba")
+            return "colors-tela-mamba.json";
+        if (root.style === "nebula")
+            return "colors-nebula.json";
+        if (root.style === "nebula-mamba")
+            return "colors-nebula-mamba.json";
+        if (root.style === "nevada")
+            return "colors-nevada.json";
+        if (root.style === "nevada-mamba")
+            return "colors-nevada-mamba.json";
         return "colors.json";
     }
 
@@ -61,6 +98,40 @@ Item {
             return root.paletteCacheDir + "/colors-mamba-negra.json";
         if (name === "liquid-glass")
             return root.paletteCacheDir + "/colors-liquid-glass.json";
+        if (name === "comic")
+            return root.paletteCacheDir + "/colors-comic.json";
+        if (name === "vidrio-mamba")
+            return root.paletteCacheDir + "/colors-vidrio-mamba.json";
+        if (name === "tinta-mamba")
+            return root.paletteCacheDir + "/colors-tinta-mamba.json";
+        if (name === "cristal-anime")
+            return root.paletteCacheDir + "/colors-cristal-anime.json";
+        if (name === "mamba-anime")
+            return root.paletteCacheDir + "/colors-mamba-anime.json";
+        if (name === "neon")
+            return root.paletteCacheDir + "/colors-neon.json";
+        if (name === "pixel")
+            return root.paletteCacheDir + "/colors-pixel.json";
+        if (name === "pixel-mamba")
+            return root.paletteCacheDir + "/colors-pixel-mamba.json";
+        if (name === "acuarela")
+            return root.paletteCacheDir + "/colors-acuarela.json";
+        if (name === "acuarela-mamba")
+            return root.paletteCacheDir + "/colors-acuarela-mamba.json";
+        if (name === "crt")
+            return root.paletteCacheDir + "/colors-crt.json";
+        if (name === "tela")
+            return root.paletteCacheDir + "/colors-tela.json";
+        if (name === "tela-mamba")
+            return root.paletteCacheDir + "/colors-tela-mamba.json";
+        if (name === "nebula")
+            return root.paletteCacheDir + "/colors-nebula.json";
+        if (name === "nebula-mamba")
+            return root.paletteCacheDir + "/colors-nebula-mamba.json";
+        if (name === "nevada")
+            return root.paletteCacheDir + "/colors-nevada.json";
+        if (name === "nevada-mamba")
+            return root.paletteCacheDir + "/colors-nevada-mamba.json";
         return root.paletteCacheDir + "/colors.json";
     }
 

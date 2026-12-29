@@ -206,7 +206,7 @@ Item {
     Timer {
         interval: root.hasSynced ? 150 : 500
         repeat: true
-        running: root.playing
+        running: root.playing && root.active
         // MPRIS no emite la posición sola: hay que pedirla.
         onTriggered: if (root.player) root.player.positionChanged()
     }
@@ -404,7 +404,7 @@ Item {
 
         GlassCard {
             anchors.fill: parent
-            radius: width / 2
+            radius: ShellLayout.retroRadius(width / 2)
             visible: btn.filled || (hover.hovered && btn.available)
                 || btn.subtleBackground
             opacity: btn.filled && !btn.available ? 0.4 : 1
@@ -507,7 +507,7 @@ Item {
             anchors.bottomMargin: 3
             width: 4
             height: 4
-            radius: 2
+            radius: ShellLayout.retroRadius(2)
             color: Theme.m3Primary
         }
 
@@ -530,6 +530,8 @@ Item {
     // visualizador de fondo para que todos lean y escriban la misma
     // preferencia.
     property var musicSettings: null
+    // Solo la categoría visible trabaja; oculta no pide posición.
+    property bool active: true
 
     readonly property bool compact: musicSettings ? musicSettings.compact : false
     readonly property string visualizer: musicSettings ? musicSettings.visualizer : "vinyl"
@@ -803,7 +805,7 @@ Item {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                radius: 16
+                radius: ShellLayout.retroRadius(16)
                 color: "transparent"
                 clip: true
                 opacity: root.hasLyrics ? 1 : 0
@@ -1039,7 +1041,7 @@ Item {
             id: controlsCard
             width: layout.width
             height: 72
-            radius: 24
+            radius: ShellLayout.retroRadius(24)
             // Misma transparencia que las tarjetas sobre el héroe de Ajustes
             // rápidos, un poco más ligera: deja respirar el fondo ambiental.
             color: "transparent"
@@ -1167,7 +1169,7 @@ Item {
                     Rectangle {
                         width: 4
                         height: seek.engaged ? 20 : 16
-                        radius: 2
+                        radius: ShellLayout.retroRadius(2)
                         color: Theme.m3Primary
                         anchors.verticalCenter: parent.verticalCenter
                         x: Math.max(0, Math.min(seek.width - width,
@@ -1369,7 +1371,7 @@ Item {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 height: 2
-                radius: 1
+                radius: ShellLayout.retroRadius(1)
                 color: Qt.alpha(Theme.m3OutlineVariant, 0.6)
             }
 
@@ -1378,7 +1380,7 @@ Item {
                 anchors.bottom: parent.bottom
                 width: parent.width * compactProgress.shown
                 height: 2
-                radius: 1
+                radius: ShellLayout.retroRadius(1)
                 color: Theme.m3Primary
             }
 
@@ -1432,7 +1434,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: width / 2
+            radius: ShellLayout.retroRadius(width / 2)
             color: compactHover.hovered
                 ? Theme.chipHover
                 : (root.compact ? "transparent" : Theme.chip)

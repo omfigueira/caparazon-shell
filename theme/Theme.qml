@@ -30,6 +30,42 @@ QtObject {
     // Estilo de color cristal líquido: barra, dock, menú y submenú sustituyen
     // su superficie por el shader LiquidGlass con los colores de esta paleta.
     readonly property bool liquidGlass: ThemeStyle.style === "liquid-glass"
+        || ThemeStyle.style === "vidrio-mamba"
+        || ThemeStyle.style === "cristal-anime"
+        || ThemeStyle.style === "mamba-anime"
+        || ThemeStyle.style === "neon"
+    readonly property bool neonGlass:
+        ThemeStyle.style === "neon"
+    readonly property bool animeGlass:
+        ThemeStyle.style === "cristal-anime"
+        || ThemeStyle.style === "mamba-anime"
+    // Estilo pixel: contorno escalonado, bisel y tramado por shader.
+    readonly property bool pixel: ThemeStyle.style === "pixel"
+        || ThemeStyle.style === "pixel-mamba"
+    // Estilo acuarela: lavado, pigmento y tinta por shader.
+    readonly property bool acuarela: ThemeStyle.style === "acuarela"
+        || ThemeStyle.style === "acuarela-mamba"
+    // Estilo terminal CRT: fósforo, scanlines y rejilla por shader.
+    readonly property bool crt: ThemeStyle.style === "crt"
+    // Estilo tela: tejido, acolchado y costura por shader.
+    readonly property bool tela: ThemeStyle.style === "tela"
+        || ThemeStyle.style === "tela-mamba"
+    // Estilo nebulosa: gas y estrellas por shader.
+    readonly property bool nebula: ThemeStyle.style === "nebula"
+        || ThemeStyle.style === "nebula-mamba"
+    // Estilo nevada: copos animados y escarcha por shader.
+    readonly property bool nevada: ThemeStyle.style === "nevada"
+        || ThemeStyle.style === "nevada-mamba"
+    // Familia opaca con contorno (Cómic, Pixel, Acuarela, CRT y Tela): sombra dura, tarjetas
+    // opacas y sin filo de énfasis. El shader concreto lo elige cada
+    // superficie mirando `pixel` antes que `comic`.
+    readonly property bool comic: ThemeStyle.style === "comic" || ThemeStyle.style === "tinta-mamba"
+        || ThemeStyle.style === "pixel" || ThemeStyle.style === "pixel-mamba"
+        || ThemeStyle.style === "acuarela" || ThemeStyle.style === "acuarela-mamba"
+        || ThemeStyle.style === "crt"
+        || ThemeStyle.style === "tela" || ThemeStyle.style === "tela-mamba"
+        || ThemeStyle.style === "nebula" || ThemeStyle.style === "nebula-mamba"
+        || ThemeStyle.style === "nevada" || ThemeStyle.style === "nevada-mamba"
 
     // Alias que usan los widgets
     readonly property color surface:  m3SurfaceContainer   // relleno de la barra
@@ -93,8 +129,13 @@ QtObject {
     // superficie: se aplica con MultiEffect detrás de la barra.
     readonly property color shadowColor:   "#000000"
     readonly property real  shadowOpacity: 0.30
-    // Borde fino de los estilos de la shell (barra, dock, menú y submenú).
-    readonly property real  shellOutlineWidth: 1.5
+    // Filo de énfasis de la shell (barra, dock, menú y submenú): grosor y
+    // color se eligen en Configs (ShellLayout). Sin color propio, el acento
+    // de la paleta.
+    readonly property real  shellOutlineWidth: ShellLayout.shellBorderWidth
+    readonly property color shellOutlineColor:
+        ShellLayout.shellBorderCustomColor !== ""
+            ? ShellLayout.shellBorderCustomColor : m3Primary
     readonly property real  shadowBlur:    0.45   // 0..1 (MultiEffect)
     readonly property int   shadowOffsetY: 2
     // Aire extra de la ventana para que la sombra no se recorte. No se ve:
@@ -119,12 +160,15 @@ QtObject {
     readonly property int dockPadCapsule: 14
     readonly property int dockHotEdge: 6    // franja sensible en el borde inferior
     readonly property int barHotEdge: 6     // franja sensible de la barra dinámica
-    readonly property int radius:    16     // radio inferior (convexo)
+    // En el estilo Retro todo lleva esquinas rectas: los tokens de radio
+    // valen 0 (ShellLayout resuelve sin import, como MatugenPalette).
+    readonly property int radius:    ShellLayout.shellRetro ? 0 : 16
     readonly property int radiusTop: 18     // radio superior INVERTIDO (cóncavo): nace del borde
     // Estilos Cápsula: rectángulo redondeado común a barra y dock. Radio de
     // las cuatro esquinas y aire por defecto respecto al filo cuando flotan
     // (las opciones que se ofrecen viven en ShellLayout.floatingGapOptions).
-    readonly property int capsuleRadius: 16
+    // En Retro la silueta es la misma con las cuatro esquinas a 0.
+    readonly property int capsuleRadius: ShellLayout.shellRetro ? 0 : 16
     readonly property int floatingGap: 10
     readonly property int padH:      14     // padding lateral
     // Barra flotante: fracción del ancho del monitor que ocupa.
@@ -132,8 +176,8 @@ QtObject {
     readonly property real barWidthFrac: 0.88
 
     // ── Animación ────────────────────────────────────────────────────────
-    readonly property int durFast: 130
-    readonly property int dur:     220
+    readonly property int durFast: GameMode.active ? 0 : 130
+    readonly property int dur:     GameMode.active ? 0 : 220
     // Milisegundos de gracia antes de volver a apartar el dock: para que no
     // se esconda mientras el ratón va hacia la barra.
     readonly property int dockHideGrace: 600

@@ -87,8 +87,8 @@ def test_the_power_profile_keeps_its_graded_color() -> None:
     assert "fill: root.fillColor\n" in card
     assert "? Qt.lighter(root.fillColor, 1.08)" in card
     assert ": Qt.lighter(Theme.chipHover, 1.45)" in card
-    # `active` pintaría m3Primary pleno: sólo vale para el shader.
-    assert "active: Theme.liquidGlass && root.tone >= 0.5\n" in card
+    # `active` pintaría m3Primary pleno: sólo vale para los shaders.
+    assert "active: (Theme.liquidGlass || Theme.comic) && root.tone >= 0.5\n" in card
 
 
 def test_the_glass_card_uses_the_hover_tones_it_is_given() -> None:

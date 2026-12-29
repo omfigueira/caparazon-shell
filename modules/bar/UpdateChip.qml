@@ -41,7 +41,7 @@ Item {
 
         GlassCard {
             anchors.fill: parent
-            radius: width / 2
+            radius: ShellLayout.retroRadius(width / 2)
             fill: Theme.m3Primary
             activeHoverFill: Qt.lighter(Theme.m3Primary, 1.08)
             active: true
@@ -59,7 +59,7 @@ Item {
             ])
             layer.enabled: true
             layer.effect: MultiEffect {
-                colorization: 1.0
+                colorization: ShellLayout.barIconTint ? 1.0 : 0.0
                 colorizationColor: Theme.m3OnPrimary
             }
         }
@@ -67,7 +67,7 @@ Item {
         Rectangle {
             width: 7
             height: 7
-            radius: width / 2
+            radius: ShellLayout.retroRadius(width / 2)
             color: Theme.m3Error
             anchors {
                 right: parent.right

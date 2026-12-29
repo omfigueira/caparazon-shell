@@ -23,7 +23,7 @@ HoverChip {
         anchors.centerIn: parent
         width: 26
         height: 26
-        radius: width / 2
+        radius: ShellLayout.retroRadius(width / 2)
         fill: Qt.lighter(Theme.chipHover, 1.3)
         hoverFill: Qt.lighter(Theme.chipHover, 1.45)
         hovered: gearHover.hovered
@@ -41,7 +41,7 @@ HoverChip {
         source: IconResolver.firstOf(BarIcons.quickSettingsNames())
         layer.enabled: true
         layer.effect: MultiEffect {
-            colorization: 1.0
+            colorization: ShellLayout.barIconTint ? 1.0 : 0.0
             colorizationColor: Theme.iconTint
         }
     }

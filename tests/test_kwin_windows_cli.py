@@ -67,6 +67,7 @@ def test_windows_state_kwin_accepts_bridge_string_ids(
         "appId": "kitty",
         "title": "Terminal",
         "appIds": ["kitty", "limusic-app"],
+        "fullscreen": False,
     }
 
 
@@ -95,6 +96,7 @@ def test_windows_state_kwin_ignores_cache_from_previous_boot(
         "appId": "",
         "title": "",
         "appIds": [],
+        "fullscreen": False,
     }
 
 
@@ -126,6 +128,7 @@ def test_windows_state_kwin_ignores_legacy_cache_from_previous_boot(
         "appId": "",
         "title": "",
         "appIds": [],
+        "fullscreen": False,
     }
 
 

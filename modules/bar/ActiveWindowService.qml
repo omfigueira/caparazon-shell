@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "../../theme"
 
 // Ventanas de toda la shell, en una sola instancia: caparazon-wm expone su
 // estado (KWin vía el caché del puente o niri vía IPC) con el mismo shape.
@@ -22,6 +23,8 @@ Item {
             root.title = doc.title;
         if (Array.isArray(doc.appIds))
             root.windowAppIds = doc.appIds;
+        if (typeof doc.fullscreen === "boolean")
+            GameMode.fullscreen = doc.fullscreen;
     }
 
     Process {

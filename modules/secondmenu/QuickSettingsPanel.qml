@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Networking
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
 import Quickshell.Widgets
 import QtQuick
 import QtQuick.Effects
@@ -498,7 +499,9 @@ Item {
             return "";
         if (root.bluetoothDevice) {
             const name = BluetoothDevice.deviceName(root.bluetoothDevice);
-            const battery = BluetoothDevice.batteryText(root.bluetoothDevice);
+            const battery = BluetoothDevice.batteryText(
+                root.bluetoothDevice,
+                UPower.devices ? UPower.devices.values : []);
             if (name.length === 0)
                 return "Conectado";
             return battery.length > 0 ? name + " · " + battery : name;
@@ -1133,7 +1136,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: width / 2
+            radius: ShellLayout.retroRadius(width / 2)
             color: btn.filled
                 ? Theme.m3Primary
                 : (hover.hovered && btn.available
@@ -1173,70 +1176,6 @@ Item {
         }
     }
 
-    // Panel flotante pegado a su disparador (el Item que lo contiene). Con
-    // `above` se abre hacia arriba, para los disparadores del borde de abajo.
-    component FloatingMenu: Rectangle {
-        id: menu
-
-        property bool open: false
-        property bool above: false
-        // Mismo tono que las tiles; el borde lo separa al flotar encima.
-        property color fill: Theme.chip
-        default property alias content: holder.data
-
-        z: 30
-        visible: opacity > 0
-        opacity: menu.open ? 1 : 0
-        Behavior on opacity {
-            NumberAnimation { duration: Theme.dur; easing.type: Easing.OutCubic }
-        }
-
-        // Asoma desde el borde de su disparador con un leve escalado, para
-        // que no aparezca de golpe sobre las tiles.
-        scale: menu.open ? 1.0 : 0.96
-        transformOrigin: menu.above ? Item.Bottom : Item.Top
-        Behavior on scale {
-            NumberAnimation { duration: Theme.dur; easing.type: Easing.OutCubic }
-        }
-        transform: Translate {
-            y: menu.open ? 0 : (menu.above ? 5 : -5)
-            Behavior on y {
-                NumberAnimation { duration: Theme.dur; easing.type: Easing.OutCubic }
-            }
-        }
-
-        y: menu.above ? -menu.height - 6 : parent.height + 6
-        height: holder.childrenRect.height + 16
-        radius: Theme.radius + 4
-        color: "transparent"
-
-        GlassCard {
-            anchors.fill: parent
-            radius: menu.radius
-            fill: menu.fill
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: menu.radius
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.m3Outline
-        }
-
-        // Se traga los clics para que no lleguen a lo que hay debajo.
-        MouseArea {
-            anchors.fill: parent
-        }
-
-        Item {
-            id: holder
-            x: 8
-            y: 8
-            width: menu.width - 16
-        }
-    }
-
     // ── Contenido ─────────────────────────────────────────────────────
     // Héroe (perfil, reloj y grabación) a la izquierda; a la derecha los
     // sliders y la rejilla de tiles. Todo reparte el alto libre del submenú.
@@ -1273,7 +1212,7 @@ Item {
                     id: userCard
                     Layout.fillHeight: true
                     Layout.preferredWidth: Math.max(256, Math.min(300, content.width * 0.37))
-                    radius: 28
+                    radius: ShellLayout.retroRadius(28)
                     color: Theme.chip
                     z: root.recordOptionsOpen ? 30 : 0
 
@@ -1282,7 +1221,7 @@ Item {
                     // esquinas.
                     ClippingRectangle {
                         anchors.fill: parent
-                        radius: 28
+                        radius: ShellLayout.retroRadius(28)
                         color: "transparent"
 
                         Image {
@@ -1358,7 +1297,7 @@ Item {
                                 // y el avatar no queda con un aro irregular.
                                 Rectangle {
                                     anchors.fill: parent
-                                    radius: width / 2
+                                    radius: ShellLayout.retroRadius(width / 2)
                                     color: Theme.m3OnPrimary
                                     antialiasing: true
                                 }
@@ -1368,7 +1307,7 @@ Item {
                                     anchors.centerIn: parent
                                     width: parent.width - 4
                                     height: parent.height - 4
-                                    radius: width / 2
+                                    radius: ShellLayout.retroRadius(width / 2)
                                     color: Theme.m3Primary
 
                                     Image {
@@ -1424,7 +1363,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: 6
                                         height: 6
-                                        radius: 3
+                                        radius: ShellLayout.retroRadius(3)
                                         color: Theme.m3Primary
                                     }
 
@@ -1619,7 +1558,7 @@ Item {
                                                     visible: modelData.isToday
                                                     width: 26
                                                     height: 32
-                                                    radius: 9
+                                                    radius: ShellLayout.retroRadius(9)
                                                     color: Theme.m3Primary
                                                 }
 
@@ -1779,7 +1718,7 @@ Item {
                                 Rectangle {
                                     width: 5
                                     height: 5
-                                    radius: 2.5
+                                    radius: ShellLayout.retroRadius(2.5)
                                     color: root.heroCardShowsRings
                                         ? Qt.alpha(Theme.m3OnSurface, 0.25)
                                         : Theme.m3Primary
@@ -1788,7 +1727,7 @@ Item {
                                 Rectangle {
                                     width: 5
                                     height: 5
-                                    radius: 2.5
+                                    radius: ShellLayout.retroRadius(2.5)
                                     color: root.heroCardShowsRings
                                         ? Theme.m3Primary
                                         : Qt.alpha(Theme.m3OnSurface, 0.25)
@@ -2006,7 +1945,7 @@ Item {
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: 44
                                             height: 44
-                                            radius: 11
+                                            radius: ShellLayout.retroRadius(11)
                                             color: Theme.chip
 
                                             Image {
@@ -2119,7 +2058,7 @@ Item {
                                 Rectangle {
                                     width: 5
                                     height: 5
-                                    radius: 2.5
+                                    radius: ShellLayout.retroRadius(2.5)
                                     color: root.phraseCardShowsMusic
                                         ? Qt.alpha(Theme.m3OnSurface, 0.25)
                                         : Theme.m3Primary
@@ -2128,7 +2067,7 @@ Item {
                                 Rectangle {
                                     width: 5
                                     height: 5
-                                    radius: 2.5
+                                    radius: ShellLayout.retroRadius(2.5)
                                     color: root.phraseCardShowsMusic
                                         ? Theme.m3Primary
                                         : Qt.alpha(Theme.m3OnSurface, 0.25)
@@ -2162,7 +2101,7 @@ Item {
                             // padre: el shader los taparía.
                             GlassCard {
                                 anchors.fill: parent
-                                radius: 15
+                                radius: ShellLayout.retroRadius(15)
                                 bevel: 6
                                 fill: root.recording
                                     ? Qt.alpha(Theme.m3ErrorContainer, 0.88)
@@ -2177,7 +2116,7 @@ Item {
                             // grabar es un velo encima.
                             Rectangle {
                                 anchors.fill: parent
-                                radius: 15
+                                radius: ShellLayout.retroRadius(15)
                                 visible: Theme.liquidGlass && root.recording
                                 color: Qt.alpha(Theme.m3ErrorContainer,
                                     recordHover.hovered ? 0.80 : 0.70)
@@ -2563,6 +2502,10 @@ Item {
                                     checkSource: root.checkIcon
                                     onScanRequested: root.scanBluetooth()
                                     onActivated: (device) => root.toggleBluetoothDevice(device)
+                                    onForgetRequested: (device) => {
+                                        if (device && device.forget)
+                                            device.forget();
+                                    }
                                 }
                             }
                         }
@@ -2599,6 +2542,20 @@ Item {
                                     networks: root.wifiNetworks
                                     checkSource: root.checkIcon
                                     onActivated: (network) => root.toggleNetwork(network)
+                                    onForgetRequested: (network) => {
+                                        if (network && network.name)
+                                            Quickshell.execDetached([
+                                                "nmcli", "connection",
+                                                "delete", network.name]);
+                                    }
+                                    onManualRequested: (ssid, password) => {
+                                        const cmd = ["nmcli", "device",
+                                            "wifi", "connect", ssid,
+                                            "hidden", "yes"];
+                                        if (password.length > 0)
+                                            cmd.push("password", password);
+                                        Quickshell.execDetached(cmd);
+                                    }
                                 }
                             }
                         }
@@ -2684,11 +2641,15 @@ Item {
                             Layout.fillHeight: true
                             Layout.minimumHeight: 56
                             iconSource: IconResolver.firstOf([
-                                "audio-waveform", "waveform", "audio-x-generic"
+                                "input-gaming", "applications-games",
+                                "games-config-options"
                             ])
-                            title: "Modo Marea"
-                            active: ShellLayout.mareaOn
-                            onActivated: ShellLayout.toggleMarea()
+                            title: "Modo Gaming"
+                            stateText: GameMode.fullscreen
+                                ? "Pantalla completa"
+                                : (GameMode.manual ? "Manual" : "")
+                            active: GameMode.active
+                            onActivated: GameMode.toggleManual()
                         }
 
                         QuickMiniTile {

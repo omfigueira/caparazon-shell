@@ -610,13 +610,16 @@ def windows_state_kwin() -> dict[str, Any]:
     app_id = ""
     title = ""
     app_ids: list[str] = []
+    fullscreen = False
     try:
         with open(windows_cache_path(), encoding="utf-8") as fh:
             data = json.load(fh)
         if not windows_cache_is_current(data):
             # Todavía no publicó nada en este arranque: no hay ventanas que
             # mostrar. El puente reintenta y el watcher avisará del cambio.
-            return {"appId": "", "title": "", "appIds": []}
+            return {"appId": "", "title": "", "appIds": [],
+                    "fullscreen": False}
+        fullscreen = data.get("fullscreen") is True
         active = data.get("active") or {}
         if isinstance(active, dict):
             app_id = str(active.get("class") or "")
@@ -634,8 +637,9 @@ def windows_state_kwin() -> dict[str, Any]:
                 if cid:
                     app_ids.append(cid)
     except (OSError, ValueError):
-        pass
-    return {"appId": app_id, "title": title, "appIds": app_ids}
+        fullscreen = False
+    return {"appId": app_id, "title": title, "appIds": app_ids,
+            "fullscreen": fullscreen}
 
 
 def windows_state_niri() -> dict[str, Any]:
@@ -654,6 +658,7 @@ def windows_state_niri() -> dict[str, Any]:
     except json.JSONDecodeError:
         pass
     app_ids: list[str] = []
+    fullscreen = False
     try:
         rows = json.loads(wins.stdout)
         if isinstance(rows, list):
@@ -661,12 +666,15 @@ def windows_state_niri() -> dict[str, Any]:
                 if not isinstance(w, dict):
                     continue
                 cid = str(w.get("app_id") or "")
+                if w.get("is_fullscreen") is True:
+                    fullscreen = True
                 # Sin deduplicar: el dock cuenta ventanas, no apps distintas.
                 if cid:
                     app_ids.append(cid)
     except json.JSONDecodeError:
         pass
-    return {"appId": app_id, "title": title, "appIds": app_ids}
+    return {"appId": app_id, "title": title, "appIds": app_ids,
+            "fullscreen": fullscreen}
 
 
 def windows_state() -> dict[str, Any]:
@@ -4850,6 +4858,23 @@ APP_THEME_STYLES: Final[tuple[str, ...]] = (
     "ghost",
     "mamba-negra",
     "liquid-glass",
+    "comic",
+    "vidrio-mamba",
+    "tinta-mamba",
+    "cristal-anime",
+    "mamba-anime",
+    "pixel",
+    "pixel-mamba",
+    "neon",
+    "acuarela",
+    "acuarela-mamba",
+    "crt",
+    "tela",
+    "tela-mamba",
+    "nebula",
+    "nebula-mamba",
+    "nevada",
+    "nevada-mamba",
 )
 # Los hex pueden venir en mayúsculas: las paletas con superficies fijas
 # (#FAF9F6, #0F0F0F...) las escribe el motor tal cual.
@@ -4905,6 +4930,23 @@ def app_theme_paths(environ: Mapping[str, str]) -> AppThemePaths:
         "ghost": "colors-ghost.json",
         "mamba-negra": "colors-mamba-negra.json",
         "liquid-glass": "colors-liquid-glass.json",
+        "comic": "colors-comic.json",
+        "vidrio-mamba": "colors-vidrio-mamba.json",
+        "tinta-mamba": "colors-tinta-mamba.json",
+        "cristal-anime": "colors-cristal-anime.json",
+        "mamba-anime": "colors-mamba-anime.json",
+        "pixel": "colors-pixel.json",
+        "pixel-mamba": "colors-pixel-mamba.json",
+        "neon": "colors-neon.json",
+        "acuarela": "colors-acuarela.json",
+        "acuarela-mamba": "colors-acuarela-mamba.json",
+        "crt": "colors-crt.json",
+        "tela": "colors-tela.json",
+        "tela-mamba": "colors-tela-mamba.json",
+        "nebula": "colors-nebula.json",
+        "nebula-mamba": "colors-nebula-mamba.json",
+        "nevada": "colors-nevada.json",
+        "nevada-mamba": "colors-nevada-mamba.json",
     }[style]
     return AppThemePaths(
         home=home,

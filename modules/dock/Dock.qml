@@ -7,6 +7,7 @@ import QtQuick.Shapes
 import "../../theme"
 import "../../components"
 import "../icons"
+import "../bar"
 import "DockEntries.js" as DockEntries
 import "DockSmartHide.js" as DockSmartHide
 
@@ -192,9 +193,13 @@ PanelWindow {
     }
 
     // Largo del contenido por su eje: la fila de siempre o la columna nueva.
+    // En horizontal se usa el ancho real de la tarjeta de música, no su
+    // implícito: al crecer al hover, el cristal la acompaña fotograma a
+    // fotograma en vez de saltar al tamaño final.
     readonly property int contentLength: dock.vertical
         ? dockColumn.implicitHeight
-        : dockRow.implicitWidth
+        : dockRow.implicitWidth - musicWidget.implicitWidth
+            + musicWidget.width
 
     // En columna, el contenido sin los botones desplegados: el cristal se
     // calcula con esto para que su borde superior no se mueva al desplegar (si
@@ -243,13 +248,27 @@ PanelWindow {
         }
     }
 
-    onTargetWidthChanged: {
-        if (!widthReady) {
-            dockWidth = targetWidth;
-            return;
+    // Mientras la tarjeta de música crece o se encoge, el cristal sigue
+    // al contenido tal cual: el rebote de siempre desincronizaría las dos
+    // animaciones y se vería tembloroso.
+    property bool musicAnimating: false
+
+    Timer {
+        id: musicAnimSettle
+        interval: 300
+        onTriggered: dock.musicAnimating = false
+    }
+
+    Connections {
+        target: musicWidget
+        function onHoveringChanged() {
+            dock.musicAnimating = true;
+            musicAnimSettle.restart();
         }
-        if (dock.deployAnimating) {
-            // El contenido ya viene animado: seguirlo tal cual.
+    }
+
+    onTargetWidthChanged: {
+        if (!widthReady || dock.musicAnimating) {
             widthBounce.stop();
             dockWidth = targetWidth;
             return;
@@ -270,8 +289,10 @@ PanelWindow {
     // Estilo Cápsula: rectángulo redondeado común con la barra. El aire
     // respecto al filo es opcional y se elige por separado para el dock.
     readonly property bool capsule: ShellLayout.shellCapsule
-    // Distancia la elige el usuario (5, 10 o 15 px) por elemento.
-    readonly property int capsuleGap: dock.capsule
+    // Distancia la elige el usuario (5, 10 o 15 px) por elemento. Sólo
+    // Cápsula y Retro pueden despegarse del filo (Caparazón siempre nace
+    // pegada).
+    readonly property int capsuleGap: ShellLayout.shellCapsule
         && !ShellLayout.dockAttachedToEdge ? ShellLayout.dockFloatingGap : 0
     // Extensión del frame a lo largo del filo más allá de dockWidth. En
     // Cápsula no hay extensión: el ancho interno del dock ya lleva el aire
@@ -287,24 +308,37 @@ PanelWindow {
     // Con un menú abierto el dock no se esconde, aunque el ratón salga de él.
     readonly property bool menuOpen: appMenu.opened || dock.trayMenuState > 0 || secondMenuState.opened
 
-    // En columna la tarjeta del reproductor se estira al pasar el puntero y
-    // vuelve a su sitio al salir: el despliegue va dentro del cristal, así que
-    // no hay hueco que cruzar ni hace falta temporizador de gracia.
-    readonly property bool musicExpanded: dock.vertical && musicTile.hovering
-
-    // Mientras se despliega el largo del cristal sigue al contenido sin rebote:
-    // el rebote se reiniciaría en cada fotograma y se vería tembloroso.
-    property bool deployAnimating: false
-
-    onMusicExpandedChanged: {
-        dock.deployAnimating = true;
-        deploySettle.restart();
-    }
+    // En columna los controles ya no despliegan la tarjeta hacia abajo:
+    // salen en un popup hacia el interior, con el fondo de la carátula.
+    // La gracia cubre el hueco entre la tarjeta y el popup.
+    readonly property bool musicPopupOpen: dock.vertical
+        && musicTile.hasPlayer
+        && (musicTile.hovering || musicPopup.hovered || musicPopupGrace.running)
 
     Timer {
-        id: deploySettle
-        interval: 420
-        onTriggered: dock.deployAnimating = false
+        id: musicPopupGrace
+        interval: 160
+        repeat: false
+    }
+
+    Connections {
+        target: musicTile
+        function onHoveringChanged() {
+            if (musicTile.hovering || musicPopup.hovered)
+                musicPopupGrace.stop();
+            else if (dock.vertical)
+                musicPopupGrace.restart();
+        }
+    }
+
+    Connections {
+        target: musicPopup
+        function onHoveredChanged() {
+            if (musicTile.hovering || musicPopup.hovered)
+                musicPopupGrace.stop();
+            else if (dock.vertical)
+                musicPopupGrace.restart();
+        }
     }
 
     // Al cerrar el menú el ratón ya no está sobre el dock: sin esta pauta
@@ -471,13 +505,165 @@ PanelWindow {
             NumberAnimation { duration: Theme.dur; easing.type: Easing.OutCubic }
         }
 
+        component DockPath: ShapePath {
+            required property real len
+            required property real thick
+            readonly property int rt: Theme.radius
+            readonly property int rb: Theme.radiusTop
+            readonly property int rc: Theme.capsuleRadius
+            readonly property bool capsule: ShellLayout.shellCapsule
+            // Largo y grosor en el espacio del trazado (filo abajo).
+
+            // El trazado se dibuja siempre con el filo abajo: Caparazón
+            // lleva el labio cóncavo y Cápsula un rectángulo redondeado
+            // común. Llevarlo al borde pedido es mapear cada punto:
+            // arriba es un espejo (invierte los arcos), a los lados un
+            // giro de 90° que conserva su sentido de recorrido.
+            function px(x, y) {
+                if (dock.atLeft)
+                    return thick - y;
+                if (dock.atRight)
+                    return y;
+                return x;
+            }
+            function py(x, y) {
+                if (dock.atLeft)
+                    return x;
+                if (dock.atRight)
+                    return len - x;
+                if (dock.atTop)
+                    return thick - y;
+                return y;
+            }
+            function inverse(value) {
+                if (!dock.atTop)
+                    return value;
+                return value === PathArc.Clockwise
+                    ? PathArc.Counterclockwise : PathArc.Clockwise;
+            }
+
+            // Borde del filo: en Caparazón el cuerpo se abre hacia el
+            // borde con sus dos arcos cóncavos; en Cápsula las cuatro
+            // esquinas son convexas y cierran el rectángulo redondeado.
+            startX: px(capsule ? rc : 0,
+                thick)
+            startY: py(capsule ? rc : 0,
+                thick)
+
+            PathLine {
+                x: px(
+                    capsule ? len - rc
+                        : len,
+                    thick)
+                y: py(
+                    capsule ? len - rc
+                        : len,
+                    thick)
+            }
+
+            PathArc {
+                x: px(
+                    capsule ? len
+                        : len - rb,
+                    capsule ? thick - rc
+                        : thick - rb)
+                y: py(
+                    capsule ? len
+                        : len - rb,
+                    capsule ? thick - rc
+                        : thick - rb)
+                radiusX: capsule ? rc : rb
+                radiusY: capsule ? rc : rb
+                direction: inverse(capsule
+                    ? PathArc.Counterclockwise : PathArc.Clockwise)
+                useLargeArc: false
+            }
+
+            PathLine {
+                x: px(
+                    capsule ? len
+                        : len - rb,
+                    capsule ? rc : rt)
+                y: py(
+                    capsule ? len
+                        : len - rb,
+                    capsule ? rc : rt)
+            }
+
+            PathArc {
+                x: px(
+                    capsule
+                        ? len - rc
+                        : len - rb - rt,
+                    0)
+                y: py(
+                    capsule
+                        ? len - rc
+                        : len - rb - rt,
+                    0)
+                radiusX: capsule ? rc : rt
+                radiusY: capsule ? rc : rt
+                direction: inverse(PathArc.Counterclockwise)
+                useLargeArc: false
+            }
+
+            PathLine {
+                x: px(
+                    capsule ? rc
+                        : rb + rt,
+                    0)
+                y: py(
+                    capsule ? rc
+                        : rb + rt,
+                    0)
+            }
+
+            PathArc {
+                x: px(
+                    capsule ? 0 : rb,
+                    capsule ? rc : rt)
+                y: py(
+                    capsule ? 0 : rb,
+                    capsule ? rc : rt)
+                radiusX: capsule ? rc : rt
+                radiusY: capsule ? rc : rt
+                direction: inverse(PathArc.Counterclockwise)
+                useLargeArc: false
+            }
+
+            PathLine {
+                x: px(
+                    capsule ? 0 : rb,
+                    capsule ? thick - rc
+                        : thick - rb)
+                y: py(
+                    capsule ? 0 : rb,
+                    capsule ? thick - rc
+                        : thick - rb)
+            }
+
+            PathArc {
+                x: px(
+                    capsule ? rc : 0,
+                    thick)
+                y: py(
+                    capsule ? rc : 0,
+                    thick)
+                radiusX: capsule ? rc : rb
+                radiusY: capsule ? rc : rb
+                direction: inverse(capsule
+                    ? PathArc.Counterclockwise : PathArc.Clockwise)
+                useLargeArc: false
+            }
+        }
+
         // Igual que en la barra: el MultiEffect que apunta a la silueta
         // comparte su textura y la reduce; en Liquid Glass no hay sombra
         // exterior (dejaba un halo oscuro) y este Loader ni siquiera
         // instancia el efecto.
         Loader {
             id: elevation
-            active: !Theme.liquidGlass
+            active: !Theme.liquidGlass && !Theme.comic && !GameMode.active
             x: glass.x
             y: glass.y
             width: glass.width
@@ -490,8 +676,10 @@ PanelWindow {
                     blurMax: 32
                     shadowEnabled: true
                     shadowColor: Theme.shadowColor
-                    shadowOpacity: Theme.shadowOpacity
-                    shadowBlur: Theme.shadowBlur
+                    shadowOpacity: Theme.comic ? 0.55
+                        : Theme.shadowOpacity
+                    shadowBlur: Theme.comic ? 0.05
+                        : Theme.shadowBlur
                     // La sombra cae siempre hacia dentro: hacia arriba con el
                     // dock abajo, hacia abajo arriba y hacia dentro en los
                     // laterales.
@@ -506,14 +694,137 @@ PanelWindow {
         }
 
 
+        // Sombra dura de Cómic, igual que en la barra: la misma silueta
+        // en negro desplazada, sin MultiEffect (encogía el shader a una
+        // raya al compartir la textura).
+        Shape {
+            visible: Theme.comic && !GameMode.active
+            x: glass.x + (dock.atLeft ? 3 : (dock.atRight ? -3 : 0))
+            y: glass.y + (dock.atTop ? 3 : (dock.atBottom ? -3 : 0))
+            width: glass.width
+            height: glass.height
+            antialiasing: true
+            preferredRendererType: Shape.CurveRenderer
+            opacity: 0.5
+            // Difuminada: el piquito de la curva Caparazón se funde con
+            // la barra en vez de quedar al aire como una punta suelta.
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                blurEnabled: true
+                blur: 0.55
+                blurMax: 18
+            }
+
+            DockPath {
+                len: dock.vertical ? glass.height : glass.width
+                thick: dock.vertical ? glass.width : glass.height
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: "black"
+            }
+        }
+
         Shape {
             id: glass
             // En Liquid Glass la propia capa pinta el cristal, sin sombra
             // exterior que asome alrededor.
-            layer.enabled: Theme.liquidGlass
-            layer.effect: LiquidGlass {
-                uW: glass.width
-                uH: glass.height
+            layer.enabled: (Theme.liquidGlass || Theme.comic)
+                && !GameMode.active
+            layer.effect: Theme.pixel ? pixelEffect
+                : (Theme.acuarela ? acuarelaEffect
+                    : (Theme.crt ? crtEffect
+                        : (Theme.nevada ? nevadaEffect
+                    : (Theme.nebula ? nebulaEffect
+                    : (Theme.tela ? telaEffect
+                        : (Theme.comic ? comicEffect : liquidEffect))))))
+
+            property Component comicEffect: Component {
+                ComicSurface {
+                    uW: glass.width
+                    uH: glass.height
+                    // Acento oscurecido: la pieza entera se lee cómic y
+                    // el texto claro conserva contraste encima.
+                    fill: Qt.darker(Theme.m3Primary, 1.9)
+                    outline: 3
+                }
+            }
+
+            property Component pixelEffect: Component {
+                PixelSurface {
+                    uW: glass.width
+                    uH: glass.height
+                    // Acento oscurecido, igual que en Cómic: la pieza
+                    // entera se lee pixel y el texto claro conserva
+                    // contraste encima.
+                    fill: Qt.darker(Theme.m3Primary, 1.9)
+                    outline: 3
+                }
+            }
+
+            property Component acuarelaEffect: Component {
+                AcuarelaSurface {
+                    uW: glass.width
+                    uH: glass.height
+                    // Acento oscurecido, igual que en Cómic y Pixel:
+                    // el lavado se lee acuarela y el texto claro
+                    // conserva contraste encima.
+                    fill: Qt.darker(Theme.m3Primary, 2.0)
+                    outline: 3
+                }
+            }
+
+            property Component crtEffect: Component {
+                CrtSurface {
+                    uW: glass.width
+                    uH: glass.height
+                    // Fondo negro de terminal; el fósforo del
+                    // borde y el glow siguen el énfasis OLED.
+                    fill: "#000000"
+                    outline: 2.5
+                }
+            }
+
+            property Component telaEffect: Component {
+                TelaSurface {
+                    uW: glass.width
+                    uH: glass.height
+                    // Acento oscurecido, igual que en Cómic y Pixel:
+                    // la tela se lee cosida y el texto claro conserva
+                    // contraste encima.
+                    fill: Qt.darker(Theme.m3Primary, 2.0)
+                    outline: 3
+                }
+            }
+
+            property Component nebulaEffect: Component {
+                NebulaSurface {
+                    uW: glass.width
+                    uH: glass.height
+                    // Acento oscurecido, igual que en Cómic y Pixel:
+                    // el gas se lee profundo y el texto claro conserva
+                    // contraste encima.
+                    fill: Qt.darker(Theme.m3Primary, 2.0)
+                    outline: 1.6
+                }
+            }
+
+            property Component nevadaEffect: Component {
+                NevadaSurface {
+                    uW: glass.width
+                    uH: glass.height
+                    // Acento oscurecido, igual que en Cómic y Pixel:
+                    // la nieve se lee sobre el velo y el texto claro conserva
+                    // contraste encima.
+                    fill: Qt.darker(Theme.m3Primary, 2.0)
+                    outline: 1.8
+                }
+            }
+
+            property Component liquidEffect: Component {
+                LiquidGlass {
+                    uW: glass.width
+                    uH: glass.height
+                }
             }
             // El cristal ocupa el mismo rectángulo que el contenido; el
             // trazado se lleva al borde elegido mapeando sus puntos.
@@ -524,166 +835,16 @@ PanelWindow {
             antialiasing: true
             preferredRendererType: Shape.CurveRenderer
 
-            ShapePath {
-                id: glassPath
-                readonly property int rt: Theme.radius
-                readonly property int rb: Theme.radiusTop
-                readonly property int rc: Theme.capsuleRadius
-                readonly property bool capsule: ShellLayout.shellCapsule
-                // Largo y grosor en el espacio del trazado (filo abajo).
-                readonly property real len: dock.vertical ? glass.height : glass.width
-                readonly property real thick: dock.vertical ? glass.width : glass.height
-
-                // El trazado se dibuja siempre con el filo abajo: Caparazón
-                // lleva el labio cóncavo y Cápsula un rectángulo redondeado
-                // común. Llevarlo al borde pedido es mapear cada punto:
-                // arriba es un espejo (invierte los arcos), a los lados un
-                // giro de 90° que conserva su sentido de recorrido.
-                function px(x, y) {
-                    if (dock.atLeft)
-                        return glassPath.thick - y;
-                    if (dock.atRight)
-                        return y;
-                    return x;
-                }
-                function py(x, y) {
-                    if (dock.atLeft)
-                        return x;
-                    if (dock.atRight)
-                        return glassPath.len - x;
-                    if (dock.atTop)
-                        return glassPath.thick - y;
-                    return y;
-                }
-                function inverse(value) {
-                    if (!dock.atTop)
-                        return value;
-                    return value === PathArc.Clockwise
-                        ? PathArc.Counterclockwise : PathArc.Clockwise;
-                }
-
-                // Borde de énfasis para los estilos con sufijo Borde
-                // (Caparazón Borde y Cápsula Borde); el resto va sin filo.
+            DockPath {
+                len: dock.vertical ? glass.height : glass.width
+                thick: dock.vertical ? glass.width : glass.height
                 strokeWidth: ShellLayout.shellAccentBorder
                     ? Theme.shellOutlineWidth : 0
                 strokeColor: ShellLayout.shellAccentBorder
-                    ? Theme.m3Primary : "transparent"
+                    ? Theme.shellOutlineColor : "transparent"
                 fillColor: Theme.surface
-
-                // Borde del filo: en Caparazón el cuerpo se abre hacia el
-                // borde con sus dos arcos cóncavos; en Cápsula las cuatro
-                // esquinas son convexas y cierran el rectángulo redondeado.
-                startX: glassPath.px(glassPath.capsule ? glassPath.rc : 0,
-                    glassPath.thick)
-                startY: glassPath.py(glassPath.capsule ? glassPath.rc : 0,
-                    glassPath.thick)
-
-                PathLine {
-                    x: glassPath.px(
-                        glassPath.capsule ? glassPath.len - glassPath.rc
-                            : glassPath.len,
-                        glassPath.thick)
-                    y: glassPath.py(
-                        glassPath.capsule ? glassPath.len - glassPath.rc
-                            : glassPath.len,
-                        glassPath.thick)
-                }
-
-                PathArc {
-                    x: glassPath.px(
-                        glassPath.capsule ? glassPath.len
-                            : glassPath.len - glassPath.rb,
-                        glassPath.capsule ? glassPath.thick - glassPath.rc
-                            : glassPath.thick - glassPath.rb)
-                    y: glassPath.py(
-                        glassPath.capsule ? glassPath.len
-                            : glassPath.len - glassPath.rb,
-                        glassPath.capsule ? glassPath.thick - glassPath.rc
-                            : glassPath.thick - glassPath.rb)
-                    radiusX: glassPath.capsule ? glassPath.rc : glassPath.rb
-                    radiusY: glassPath.capsule ? glassPath.rc : glassPath.rb
-                    direction: glassPath.inverse(glassPath.capsule
-                        ? PathArc.Counterclockwise : PathArc.Clockwise)
-                    useLargeArc: false
-                }
-
-                PathLine {
-                    x: glassPath.px(
-                        glassPath.capsule ? glassPath.len
-                            : glassPath.len - glassPath.rb,
-                        glassPath.capsule ? glassPath.rc : glassPath.rt)
-                    y: glassPath.py(
-                        glassPath.capsule ? glassPath.len
-                            : glassPath.len - glassPath.rb,
-                        glassPath.capsule ? glassPath.rc : glassPath.rt)
-                }
-
-                PathArc {
-                    x: glassPath.px(
-                        glassPath.capsule
-                            ? glassPath.len - glassPath.rc
-                            : glassPath.len - glassPath.rb - glassPath.rt,
-                        0)
-                    y: glassPath.py(
-                        glassPath.capsule
-                            ? glassPath.len - glassPath.rc
-                            : glassPath.len - glassPath.rb - glassPath.rt,
-                        0)
-                    radiusX: glassPath.capsule ? glassPath.rc : glassPath.rt
-                    radiusY: glassPath.capsule ? glassPath.rc : glassPath.rt
-                    direction: glassPath.inverse(PathArc.Counterclockwise)
-                    useLargeArc: false
-                }
-
-                PathLine {
-                    x: glassPath.px(
-                        glassPath.capsule ? glassPath.rc
-                            : glassPath.rb + glassPath.rt,
-                        0)
-                    y: glassPath.py(
-                        glassPath.capsule ? glassPath.rc
-                            : glassPath.rb + glassPath.rt,
-                        0)
-                }
-
-                PathArc {
-                    x: glassPath.px(
-                        glassPath.capsule ? 0 : glassPath.rb,
-                        glassPath.capsule ? glassPath.rc : glassPath.rt)
-                    y: glassPath.py(
-                        glassPath.capsule ? 0 : glassPath.rb,
-                        glassPath.capsule ? glassPath.rc : glassPath.rt)
-                    radiusX: glassPath.capsule ? glassPath.rc : glassPath.rt
-                    radiusY: glassPath.capsule ? glassPath.rc : glassPath.rt
-                    direction: glassPath.inverse(PathArc.Counterclockwise)
-                    useLargeArc: false
-                }
-
-                PathLine {
-                    x: glassPath.px(
-                        glassPath.capsule ? 0 : glassPath.rb,
-                        glassPath.capsule ? glassPath.thick - glassPath.rc
-                            : glassPath.thick - glassPath.rb)
-                    y: glassPath.py(
-                        glassPath.capsule ? 0 : glassPath.rb,
-                        glassPath.capsule ? glassPath.thick - glassPath.rc
-                            : glassPath.thick - glassPath.rb)
-                }
-
-                PathArc {
-                    x: glassPath.px(
-                        glassPath.capsule ? glassPath.rc : 0,
-                        glassPath.thick)
-                    y: glassPath.py(
-                        glassPath.capsule ? glassPath.rc : 0,
-                        glassPath.thick)
-                    radiusX: glassPath.capsule ? glassPath.rc : glassPath.rb
-                    radiusY: glassPath.capsule ? glassPath.rc : glassPath.rb
-                    direction: glassPath.inverse(glassPath.capsule
-                        ? PathArc.Counterclockwise : PathArc.Clockwise)
-                    useLargeArc: false
-                }
             }
+
         }
 
         Item {
@@ -699,6 +860,10 @@ PanelWindow {
             Row {
                 id: dockRow
                 visible: !dock.vertical
+                // Ancho real del contenido: si la fila usara su implícito,
+                // las apps saltarían al tamaño final mientras la tarjeta
+                // de música todavía crece.
+                width: dock.contentLength
                 anchors.verticalCenter: parent.verticalCenter
                 // Centrada en el cristal: el recorte mide dockWidth + el aire
                 // de la sombra, y centrar sobre dockWidth dejaba el margen
@@ -749,12 +914,11 @@ PanelWindow {
                     : 0
                 spacing: 6
 
-                // En columna no cabe el reproductor entero: sólo la carátula,
-                // que se estira con los controles al pasar el puntero.
+                // En columna: carátula y mini visualizador de barritas;
+                // los controles salen en popup al pasar el puntero.
                 MusicWidget {
                     id: musicTile
                     compact: true
-                    expanded: dock.musicExpanded
                     orientationActive: dock.vertical
                     x: Math.round((dockColumn.width - width) / 2)
                     onActivated: dock.openMusicMenu()
@@ -1081,6 +1245,17 @@ PanelWindow {
         // rutas de aplicaciones y le pasa la ruta completa.
         if (app.entryId)
             Quickshell.execDetached([dock.openAppScript, app.entryId]);
+    }
+
+    BarDockMusicControls {
+        id: musicPopup
+        anchorItem: musicTile
+        placement: dock.atLeft ? "left" : "right"
+        player: musicTile.player
+        coverSource: musicTile.coverSource
+        trackTitle: musicTile.trackTitle
+        trackArtist: musicTile.trackArtist
+        opened: dock.musicPopupOpen
     }
 
     // Capa modal a pantalla completa para cerrar el menú al pulsar fuera.
