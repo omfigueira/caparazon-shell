@@ -197,15 +197,25 @@ Item {
             + "'slideFiles':sl.get('files',[]),'slideInterval':sl.get('interval',900)}))\" # lockpalette");
     }
 
-    function fetchCover(url) {
+    // La caratula la publica el reproductor (o la web que suena en el
+    // navegador): es texto ajeno y el motor executable lo pasa por un
+    // shell. Entre comillas simples y con las suyas escapadas no puede
+    // cerrar el argumento ni ejecutar nada.
+    function shellQuote(text) {
+        return "'" + String(text).replace(/'/g, "'\\''") + "'";
+    }
+
+    function fetchCover(artUrl) {
+        const url = String(artUrl || "");
         if (!url || url === pendingArtUrl)
             return;
         pendingArtUrl = url;
         if (url.indexOf("file://") === 0) {
-            execSource.run("base64 -w0 '" + url.substring(7) + "' # lockcover");
-        } else {
-            execSource.run("curl -fsSL --max-time 8 '" + url
-                + "' | base64 -w0 # lockcover");
+            execSource.run("base64 -w0 -- " + shellQuote(url.substring(7))
+                + " # lockcover");
+        } else if (/^https?:\/\//i.test(url)) {
+            execSource.run("curl -fsSL --proto '=http,https' --max-time 8 -- "
+                + shellQuote(url) + " | base64 -w0 # lockcover");
         }
     }
     onPlayerChanged: if (player) fetchCover(player.artUrl)
