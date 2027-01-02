@@ -1425,40 +1425,50 @@ PanelWindow {
             screen: bar.screen
             visible: true
             anchors { top: true; left: true; right: true; bottom: true }
-            exclusiveZone: 0
+            // Sin respetar franjas reservadas: la capa empieza siempre en el
+            // (0, 0) de la pantalla y el hueco se calcula en esas coordenadas.
+            exclusionMode: ExclusionMode.Ignore
             focusable: false
             color: "transparent"
+
+            readonly property int screenWidth: bar.screen ? bar.screen.width : bar.width
+            readonly property int screenHeight: bar.screen ? bar.screen.height : bar.height
+            // Origen de la ventana de la barra en la pantalla. La barra no
+            // abarca todo el ancho: sin sumar su margen, el hueco caía lejos
+            // de los iconos, esta capa les robaba el puntero y el menú se
+            // cerraba y reabría en bucle (parpadeo).
+            readonly property int barX: bar.vertical
+                ? (bar.atRight ? screenWidth - bar.width : 0)
+                : bar.margins.left
+            readonly property int barY: !bar.vertical && bar.atBottom
+                ? screenHeight - bar.height : 0
+            readonly property point trayPos: bar.activeTray.mapToItem(hitArea, 0, 0)
 
             mask: Region {
                 x: 0
                 y: 0
-                width: bar.screen ? bar.screen.width : bar.width
-                height: bar.screen ? bar.screen.height : bar.height
+                width: menuClickCatcher.screenWidth
+                height: menuClickCatcher.screenHeight
 
+                // A lo largo de la barra, la bandeja (o toda la pantalla en
+                // Barra dock); en el eje corto, el grosor real de la barra.
                 Region {
-                    x: bar.barDock
-                        ? (bar.atRight
-                            ? (bar.screen ? bar.screen.width : bar.width) - Theme.barHeight
-                            : 0)
-                        : hitArea.x + bar.activeTray.mapToItem(hitArea, 0, 0).x
-                    y: bar.barDock
-                        ? (bar.atBottom
-                            ? (bar.screen ? bar.screen.height : bar.height) - Theme.barHeight
-                            : 0)
-                        : (bar.vertical
-                            ? hitArea.y + bar.activeTray.mapToItem(hitArea, 0, 0).y
-                            : (bar.atBottom
-                                ? (bar.screen ? bar.screen.height : bar.height) - Theme.barHeight
-                                : 0))
-                    width: bar.barDock
-                        ? (bar.vertical ? Theme.barHeight
-                            : (bar.screen ? bar.screen.width : bar.width))
-                        : bar.activeTray.width
-                    height: bar.barDock
-                        ? (bar.vertical
-                            ? (bar.screen ? bar.screen.height : bar.height)
-                            : Theme.barHeight)
-                        : (bar.vertical ? bar.activeTray.height : Theme.barHeight)
+                    x: bar.barDock && !bar.vertical
+                        ? 0
+                        : menuClickCatcher.barX + hitArea.x
+                            + (bar.vertical ? 0 : menuClickCatcher.trayPos.x)
+                    y: bar.barDock && bar.vertical
+                        ? 0
+                        : menuClickCatcher.barY + hitArea.y
+                            + (bar.vertical ? menuClickCatcher.trayPos.y : 0)
+                    width: bar.vertical
+                        ? hitArea.width
+                        : (bar.barDock ? menuClickCatcher.screenWidth
+                            : bar.activeTray.width)
+                    height: bar.vertical
+                        ? (bar.barDock ? menuClickCatcher.screenHeight
+                            : bar.activeTray.height)
+                        : hitArea.height
                     intersection: Intersection.Subtract
                 }
             }
