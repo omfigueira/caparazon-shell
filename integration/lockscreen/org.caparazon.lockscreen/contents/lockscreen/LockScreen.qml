@@ -330,7 +330,13 @@ Item {
                 root.notification = authenticator.prompt;
         }
         function onPromptForSecretChanged() {
-            root.promptReady = true;
+            // Plasma 6.8 emite esta señal también al crear el
+            // autenticador, con el prompt vacío y PAM sin arrancar. Darla
+            // por buena paraba el latido y respond() se perdía: ni Enter
+            // ni el botón desbloqueaban. Sólo cuenta un prompt con texto.
+            root.promptReady = !!authenticator.promptForSecret;
+            if (!root.promptReady)
+                return;
             passwordField.forceActiveFocus();
             if (root.pendingPassword !== "") {
                 const pw = root.pendingPassword;
